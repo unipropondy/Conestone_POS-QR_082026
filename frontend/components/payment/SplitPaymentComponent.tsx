@@ -132,8 +132,7 @@ const isYeahPayCard = (modeName: string): boolean =>
 const isYeahPayTerminal = (modeName: string): boolean =>
   isYeahPayPayNow(modeName) || isYeahPayCard(modeName);
 
-/** Modes that trigger a terminal call (Device SN required).
- *  ONLY the two YeahPay modes qualify — "Card", "QR", "GPay" etc. do NOT. */
+/** Modes that trigger a terminal call (YeahPay) */
 const needsTerminalCall = (modeName: string): boolean =>
   isYeahPayTerminal(modeName);
 
@@ -577,12 +576,11 @@ const handleGenerateQR = async (row: SplitPaymentRow) => {
     return;
   }
 
+
+
   // "Yeahpay Paynow" or "Yeahpay Card" → YeahPay terminal (SN required)
-  // All other modes should not reach here because needsTerminalCall guards them,
-  // but we guard explicitly here too.
   if (!isYeahPayTerminal(row.payMode)) {
     // Safety net: non-terminal mode somehow called handleGenerateQR.
-    // Just mark as paid without a terminal call (shouldn't happen with correct needsTerminalCall).
     console.warn('[SplitPayment] handleGenerateQR called for non-terminal mode:', row.payMode);
     setRows(prevRows =>
       prevRows.map(r => r.id === row.id ? { ...r, status: 'Paid' } : r)

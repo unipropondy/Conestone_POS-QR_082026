@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 
 /* ================= TYPES ================= */
 
-export type UserRole = "ADMIN" | "CASHIER" | "MANAGER" | "SUPERVISOR" | "KDS" | "WAITER" | "OWNER";
+export type UserRole = "ADMIN" | "CASHIER" | "MANAGER" | "SUPERVISOR" | "KDS" | "WAITER" | "OWNER" | "KIOSK";
 
 export type AuthUser = {
   userId: string;
@@ -17,6 +17,7 @@ export type AuthUser = {
   userGroupId?: string;
   licenseFromDate?: string;
   licenseToDate?: string;
+  companyCode?: string;
 };
 
 export type FormPermission = {
@@ -95,6 +96,7 @@ export type AuthState = {
   isCashier: () => boolean;
   isWaiter: () => boolean;
   isKDS: () => boolean;
+  isKiosk: () => boolean;
 };
 
 /* ================= STORE ================= */
@@ -109,17 +111,83 @@ export const useAuthStore = create<AuthState>()(
       permissionsLoaded: false,
       token: null,
 
-      setUser: (user, token, loginDate) =>
+      setUser: (user, token, loginDate) => {
+        const previousUser = get().user;
+        const isCompanyChange = !previousUser || previousUser.companyCode !== user.companyCode;
+
+        // Clear in-memory caches
+        try {
+          const { useMenuStore } = require("./menuStore");
+          useMenuStore.getState().clearCache();
+        } catch (e) {}
+
+        try {
+          const { useActiveOrdersStore } = require("./activeOrdersStore");
+          useActiveOrdersStore.setState({ activeOrders: [] });
+        } catch (e) {}
+
+        try {
+          const { useCartStore } = require("./cartStore");
+          useCartStore.getState().clearAllCarts();
+        } catch (e) {}
+
+        const salesKeys = [
+          "selected_business_date",
+          "sales_selected_date",
+          "sales_selected_filter",
+          "sales_cashier_id",
+          "sales_range_start",
+          "sales_range_end",
+          "sales_payment_modes",
+          "sales_order_types",
+          "sales_download_filter",
+          "sales_sort_order",
+        ];
+
+        if (isCompanyChange) {
+          salesKeys.forEach((k) => AsyncStorage.removeItem(k).catch(() => {}));
+        }
+
         set({
           user,
           token: token || null,
           isLoggedIn: true,
           loginDate: loginDate || new Date().toISOString().split("T")[0],
-        }),
+        });
+      },
 
       setPermissions: (permissions) => set({ permissions, permissionsLoaded: true }),
 
-      logout: () =>
+      logout: () => {
+        try {
+          const { useMenuStore } = require("./menuStore");
+          useMenuStore.getState().clearCache();
+        } catch (e) {}
+
+        try {
+          const { useActiveOrdersStore } = require("./activeOrdersStore");
+          useActiveOrdersStore.setState({ activeOrders: [] });
+        } catch (e) {}
+
+        try {
+          const { useCartStore } = require("./cartStore");
+          useCartStore.getState().clearAllCarts();
+        } catch (e) {}
+
+        const salesKeys = [
+          "selected_business_date",
+          "sales_selected_date",
+          "sales_selected_filter",
+          "sales_cashier_id",
+          "sales_range_start",
+          "sales_range_end",
+          "sales_payment_modes",
+          "sales_order_types",
+          "sales_download_filter",
+          "sales_sort_order",
+        ];
+        salesKeys.forEach((k) => AsyncStorage.removeItem(k).catch(() => {}));
+
         set({
           user: null,
           token: null,
@@ -127,7 +195,8 @@ export const useAuthStore = create<AuthState>()(
           permissions: {},
           permissionsLoaded: false,
           loginDate: null,
-        }),
+        });
+      },
 
       /* ─── Low-level: check if user can READ a given FormCode ─── */
       can: (formCode) => {
@@ -174,6 +243,12 @@ export const useAuthStore = create<AuthState>()(
       isCashier:    () => get().user?.role === "CASHIER",
       isWaiter:     () => get().user?.role === "WAITER",
       isKDS:        () => get().user?.role === "KDS",
+      isKiosk:      () => {
+        const u = get().user;
+        const role = String(u?.role || "").toUpperCase();
+        const roleName = String(u?.roleName || "").toUpperCase();
+        return role === "KIOSK" || roleName === "KIOSK";
+      },
     }),
     {
       name: "auth-storage",

@@ -10,9 +10,11 @@
     },
     "preview": {
       "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://conestonepos-qr082026-production.up.railway.app"
-
       }
     },
     "production": {

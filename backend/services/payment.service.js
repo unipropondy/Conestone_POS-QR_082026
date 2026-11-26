@@ -23,7 +23,8 @@ async function processSplitPayments({
   cashierId = null,
   orderId = null,
   now = new Date(),
-  receiptCount = 0
+  receiptCount = 0,
+  startDate = undefined   // Optional override: pass original start_date so Settlement screen stays correct after change-payment
 }) {
   if (!payments || !Array.isArray(payments) || payments.length === 0) {
     throw new Error("Payments array is required and cannot be empty.");
@@ -55,7 +56,8 @@ async function processSplitPayments({
     // Resolve paymode
     let dbPaymode = activePaymodes.find(pm => 
       pm.Position === Number(payment.payModeId) || 
-      String(pm.PayMode).trim().toUpperCase() === String(payment.payModeId || payment.payMode || "").trim().toUpperCase()
+      String(pm.PayMode).trim().toUpperCase() === String(payment.payModeId || payment.payMode || "").trim().toUpperCase() ||
+      (pm.Description && String(pm.Description).trim().toUpperCase() === String(payment.payModeId || payment.payMode || "").trim().toUpperCase())
     );
 
     if (!dbPaymode) {
@@ -63,7 +65,7 @@ async function processSplitPayments({
     }
 
     const payModeId = dbPaymode.Position;
-    const payModeName = dbPaymode.PayMode;
+    const payModeName = ((dbPaymode.Description && dbPaymode.Description.trim()) || dbPaymode.PayMode).trim();
     const referenceNo = payment.referenceNo || payment.referenceNumber || null;
 
     // ============================================================
@@ -208,7 +210,6 @@ if (!gatewayResponse.success) {
 
         throw apiError;
       }
-    } else {
       if (_terminalAlreadyDone) {
         console.log(`✅ [YEAHPAY] Terminal already processed for ${payModeName} — skipping duplicate API call, saving to DB only.`);
       } else {
@@ -219,8 +220,30 @@ if (!gatewayResponse.success) {
     }
 
     // ============================================================
-    // 3️⃣ ALWAYS save to PaymentTransactionDetails (REMOVED extra columns)
+    // 🆕 CHECK: Is NETS payment mode?
     // ============================================================
+    const _pmUpper = payModeName.trim().toUpperCase();
+    const isNetsMode = _pmUpper === 'NETS' || _pmUpper === 'NETS CARD' || _pmUpper === 'NETS QR';
+
+    if (isNetsMode) {
+      console.log(`ℹ️ [NETS] Normal payment flow for ${payModeName} — skipping terminal call, saving to DB.`);
+      gatewayReferenceNo = payment.referenceNo || payment.approvalCode || payment.stan || null;
+    }
+
+    // ============================================================
+    // 3️⃣ ALWAYS save to PaymentTransactionDetails (including start_date)
+    // ============================================================
+    let ptdStartDate;
+    if (startDate !== undefined) {
+      ptdStartDate = startDate;
+    } else {
+      ptdStartDate = null;
+      const activeDayRes = await transaction.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
+      if (activeDayRes.recordset.length > 0) {
+        ptdStartDate = activeDayRes.recordset[0].StartDate;
+      }
+    }
+
     const detailReq = new sql.Request(transaction);
     detailReq
       .input("ReferenceType", sql.NVarChar(50), referenceType)
@@ -228,15 +251,16 @@ if (!gatewayResponse.success) {
       .input("PayModeId", sql.Int, payModeId)
       .input("Amount", sql.Decimal(18, 2), amount)
       .input("ReferenceNo", sql.NVarChar(100), gatewayReferenceNo || referenceNo)
-      .input("CreatedBy", sql.UniqueIdentifier, toGuidOrNull(cashierId));
+      .input("CreatedBy", sql.UniqueIdentifier, toGuidOrNull(cashierId))
+      .input("startDate", sql.Date, ptdStartDate);
 
     await detailReq.query(`
       INSERT INTO [dbo].[PaymentTransactionDetails] (
         PaymentTransactionId, ReferenceType, ReferenceId, PayModeId, Amount, 
-        ReferenceNo, CreatedDate, CreatedBy
+        ReferenceNo, CreatedDate, CreatedBy, start_date
       ) VALUES (
         NEWID(), @ReferenceType, @ReferenceId, @PayModeId, @Amount, 
-        @ReferenceNo, GETDATE(), @CreatedBy
+        @ReferenceNo, GETDATE(), @CreatedBy, @startDate
       )
     `);
 
@@ -245,10 +269,16 @@ if (!gatewayResponse.success) {
     // ============================================================
     const isCashMode = payModeName.toUpperCase().trim() === 'CASH';
     if (isCashMode) {
-      let startDate = null;
-      const activeDayRes = await transaction.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
-      if (activeDayRes.recordset.length > 0) {
-        startDate = activeDayRes.recordset[0].StartDate;
+      // Use caller-supplied startDate override; fall back to DateEntry lookup
+      let cashStartDate;
+      if (startDate !== undefined) {
+        cashStartDate = startDate;
+      } else {
+        cashStartDate = null;
+        const activeDayRes = await transaction.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
+        if (activeDayRes.recordset.length > 0) {
+          cashStartDate = activeDayRes.recordset[0].StartDate;
+        }
       }
 
       let cashierName = 'Admin';
@@ -283,7 +313,7 @@ if (!gatewayResponse.success) {
         .input('ReferenceNo', sql.VarChar, String(referenceId))
         .input('TerminalCode', sql.VarChar, terminalCode)
         .input('CreatedBy', sql.VarChar, cashierName)
-        .input('startDate', sql.Date, startDate)
+        .input('startDate', sql.Date, cashStartDate)
         .query(`
           INSERT INTO CashInEntry (CashInNo, CashInDate, Amount, Reason, Remarks, PaymentMode, ReferenceNo, TerminalCode, CreatedBy, CreatedOn, start_date)
           VALUES (@CashInNo, GETDATE(), @Amount, @Reason, @Remarks, @PaymentMode, @ReferenceNo, @TerminalCode, @CreatedBy, GETDATE(), @startDate)
@@ -294,11 +324,19 @@ if (!gatewayResponse.success) {
     // 4️⃣ If BILL, write to legacy tables
     // ============================================================
     if (referenceType === 'BILL') {
-      // Fetch active business start_date
-      let startDate = null;
-      const activeDayRes = await transaction.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
-      if (activeDayRes.recordset.length > 0) {
-        startDate = activeDayRes.recordset[0].StartDate;
+      // Use caller-supplied startDate if provided (e.g. change-payment preserves the original payment date);
+      // otherwise fall back to the active business day from DateEntry.
+      let resolvedStartDate;
+      if (startDate !== undefined) {
+        // Caller explicitly passed a date (or null) — honour it
+        resolvedStartDate = startDate;
+      } else {
+        // No override: fetch from active business day
+        resolvedStartDate = null;
+        const activeDayRes = await transaction.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
+        if (activeDayRes.recordset.length > 0) {
+          resolvedStartDate = activeDayRes.recordset[0].StartDate;
+        }
       }
 
       const legacyReq = new sql.Request(transaction);
@@ -314,7 +352,7 @@ if (!gatewayResponse.success) {
         .input("Remarks", sql.VarChar(500), payModeName + (gatewayResponse ? ' (Gateway)' : ''))
         .input("BusinessUnitId", sql.UniqueIdentifier, toGuidOrNull(businessUnitId))
         .input("CreatedBy", sql.UniqueIdentifier, toGuidOrNull(cashierId))
-        .input("startDate", sql.Date, startDate)
+        .input("startDate", sql.Date, resolvedStartDate)
         .query(`
           DECLARE @PayId UNIQUEIDENTIFIER = NEWID();
 

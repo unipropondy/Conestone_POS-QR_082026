@@ -1,8 +1,11 @@
 import "../shims/displayMock";
+import { installNetworkInterceptor } from "../utils/networkInterceptor";
+installNetworkInterceptor();
 import "react-native-get-random-values";
 import "react-native-reanimated";
 
-import { DarkTheme, DefaultTheme, ThemeProvider } from "@react-navigation/native";
+// Theme components are integrated directly into Expo Router 
+
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -18,18 +21,83 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as React from "react";
 import { useEffect } from "react";
-import { useWindowDimensions, Alert } from "react-native";
+import { useWindowDimensions, Alert, LogBox } from "react-native";
 import * as ScreenOrientation from "expo-screen-orientation";
+import * as SystemUI from "expo-system-ui";
+import { useRouter, useSegments, Slot } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useAuthStore } from "@/stores/authStore";
+import { Theme } from "@/constants/theme";
+import { useGlobalSocketSync } from "@/hooks/useGlobalSocketSync";
+import { API_URL } from "@/constants/Config";
+import { setApiUrl } from "@/stores/paymentSettingsStore";
 import { ToastProvider, useToast } from "../components/Toast";
 import { CustomerDisplayManager } from "../components/CustomerDisplayManager";
 import { InstallAppModal } from "../components/InstallAppModal";
 import { usePOSReadyGate } from "../hooks/usePOSReadyGate";
 import { socket } from "../constants/socket";
 
+LogBox.ignoreLogs([
+  "setLayoutAnimationEnabledExperimental is currently a no-op",
+]);
+
+// Set root background immediately to match theme
+try {
+  SystemUI.setBackgroundColorAsync(Theme.bgMain).catch(() => {});
+} catch (e) {}
+
+// Keep the splash screen visible while fonts load
+try {
+  SplashScreen.preventAutoHideAsync().catch(() => {});
+} catch (e) {}
+
+// Propagate API URL to local package stores
+setApiUrl(API_URL);
+
+const notifiedToastKioskOrders = new Set<string>();
+
 function SocketToastListener() {
   const toast = useToast();
 
   useEffect(() => {
+    const handleKioskNotification = (payload: any) => {
+      const user = useAuthStore.getState().user;
+      if (!user || !payload?.orderId) return;
+
+      const cleanId = String(payload.orderId).replace(/^#/, "").trim();
+      if (notifiedToastKioskOrders.has(cleanId)) return;
+      notifiedToastKioskOrders.add(cleanId);
+      setTimeout(() => notifiedToastKioskOrders.delete(cleanId), 10 * 60 * 1000);
+
+      const isTent =
+        payload?.isTentNumber ||
+        payload?.context?.isTentNumber ||
+        !!payload?.tentNumber ||
+        !!payload?.context?.tentNumber;
+      const isSelf = payload?.isSelfCollect || payload?.context?.isSelfCollect;
+      const tentNo =
+        payload?.tentNumber ||
+        payload?.context?.tentNumber ||
+        payload?.tableNo ||
+        payload?.context?.tableNo;
+
+      const detailLabel = isTent && tentNo
+        ? `Tent #${tentNo}`
+        : isSelf
+          ? "Self Collect"
+          : (payload?.context?.tableNo || payload?.tableNo ? `Table ${payload?.context?.tableNo || payload?.tableNo}` : "Dine In");
+      const payMode = payload?.paymentMethod ? ` • ${payload.paymentMethod}` : "";
+
+      toast.showToast({
+        message: `🖥️ New KIOSK Order Placed!`,
+        subtitle: `Order #${cleanId} (${detailLabel}${payMode})`,
+        type: "info",
+        duration: 6000,
+      });
+    };
+
     const handleNewOrder = (payload: any) => {
       const user = useAuthStore.getState().user;
       if (!user) return;
@@ -50,6 +118,17 @@ function SocketToastListener() {
           type: "success",
           duration: 5000,
         });
+      }
+
+      // 🖥️ Real-time POS Toast for KIOSK Orders (ALL Payment Modes)
+      const isKioskOrder =
+        payload?.context?.entryStatus === "K" ||
+        payload?.entryStatus === "K" ||
+        payload?.isKiosk === true ||
+        String(payload?.context?.entryStatus || "").trim().toUpperCase() === "K";
+
+      if (isKioskOrder) {
+        handleKioskNotification(payload);
       }
     };
 
@@ -199,41 +278,17 @@ function SocketToastListener() {
     };
 
     socket.on("new_order", handleNewOrder);
+    socket.on("kiosk_order_notification", handleKioskNotification);
     socket.on("customer_request", handleCustomerRequest);
     return () => {
       socket.off("new_order", handleNewOrder);
+      socket.off("kiosk_order_notification", handleKioskNotification);
       socket.off("customer_request", handleCustomerRequest);
     };
   }, [toast]);
 
   return null;
 }
-
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { SafeAreaProvider } from "react-native-safe-area-context";
-
-import { useAuthStore } from "@/stores/authStore";
-import { useRouter, useSegments, Slot } from "expo-router";
-import * as SystemUI from "expo-system-ui";
-import { Theme } from "@/constants/theme";
-import { LogBox } from "react-native";
-
-LogBox.ignoreLogs([
-  "setLayoutAnimationEnabledExperimental is currently a no-op",
-]);
-
-// Set root background immediately to match theme
-SystemUI.setBackgroundColorAsync(Theme.bgMain);
-
-// Keep the splash screen visible while fonts load
-SplashScreen.preventAutoHideAsync();
-
-import { useGlobalSocketSync } from "@/hooks/useGlobalSocketSync";
-import { API_URL } from "@/constants/Config";
-import { setApiUrl } from "@/stores/paymentSettingsStore";
-
-// Propagate API URL to local package stores
-setApiUrl(API_URL);
 
 // 🌐 GLOBAL FETCH RETRY & IDEMPOTENCY ENGINE
 const originalFetch = global.fetch;
@@ -281,18 +336,10 @@ const TERMINAL_POLICY: NetworkPolicy = {
   budget: 170000,
 };
 
-const REPORT_POLICY: NetworkPolicy = {
-  timeout: 60000, // 60 seconds to allow large aggregate sales reports (monthly/yearly)
-  maxRetries: 2,
-  initialDelay: 500,
-  budget: 130000,
-};
-
 const classifyRequest = (url: string): NetworkPolicy => {
   if (!url) return NORMAL_POLICY;
   if (url.includes("/health")) return HEALTH_POLICY;
   if (url.includes("/yeahpay") || url.includes("yeahpay")) return TERMINAL_POLICY;
-  if (url.includes("/sales") || url.includes("/reports") || url.includes("/export")) return REPORT_POLICY;
 
   const criticalKeywords = [
     "checkout",
@@ -339,9 +386,16 @@ global.fetch = async function (input: RequestInfo | URL, init?: RequestInit): Pr
       }
     }
 
-    const token = useAuthStore.getState().token;
+    const authState = useAuthStore.getState();
+    const token = authState?.token;
+    const companyCode = authState?.user?.companyCode;
+
     if (token && !headers['Authorization'] && !headers['authorization']) {
       headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    if (companyCode && !headers['X-Company-Code'] && !headers['x-company-code']) {
+      headers['X-Company-Code'] = String(companyCode).trim();
     }
 
     const requestId = headers['x-request-id'] || headers['X-Request-ID'] || getUUID();
@@ -510,7 +564,7 @@ export default function RootLayout() {
     if (!fontsLoaded || !authHydrated) return;
 
     const rootSegment = segments[0];
-    if (rootSegment && (rootSegment.startsWith("customer-display") || rootSegment === "customer")) return;
+    if (rootSegment && (rootSegment.startsWith("customer-display") || rootSegment === "customer" || rootSegment === "qr-takeaway")) return;
 
     const isInsideApp = !!rootSegment && rootSegment !== "login";
     
@@ -518,21 +572,26 @@ export default function RootLayout() {
       // 1. Not logged in -> Go to Login
       router.replace("/login");
     } else if (user) {
-      if (user.userGroupId === "DFCF23EE-F6F4-4885-8D26-0056C657595F") {
-        if (rootSegment !== "sales-report") {
+      const role = String(user.role || "").trim().toUpperCase();
+      const roleName = String(user.roleName || "").trim().toUpperCase();
+
+      if (role === "KIOSK" || roleName === "KIOSK") {
+        if (rootSegment !== "kiosk") {
+          router.replace("/kiosk" as any);
+        }
+      } else if (user.userGroupId === "DFCF23EE-F6F4-4885-8D26-0056C657595F") {
+        const allowedOwnerSegments = ["sales-report", "receivables"];
+        if (!allowedOwnerSegments.includes(rootSegment)) {
           router.replace("/sales-report");
         }
       } else if (!rootSegment || rootSegment === "login") {
         // 2. Already logged in -> Go to Role-Specific Dashboard
-        const role = user.role;
         const userName = (user.userName || "").trim().toUpperCase();
 
         if (userName === "KDS") {
           router.replace("/kds" as any);
-        } else if (role === "WAITER") {
-          router.replace("/(tabs)/category"); // Waiter starts at Ordering
         } else {
-          router.replace("/(tabs)/category"); // Others start at POS
+          router.replace("/(tabs)/category" as any);
         }
       }
     }
@@ -550,45 +609,47 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-        <ToastProvider>
-          {/* 🔔 Staff Toaster alerts for Table Service requests */}
-          <SocketToastListener />
-          {/* 📱 Web PWA Installation / Android APK Download Prompt */}
-          <InstallAppModal />
-          {/* 🖥️ Customer Display: auto-projects onto Sunmi D3 secondary screen */}
-          <CustomerDisplayManager isPOSReady={isPOSReady} />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="login" options={{ gestureEnabled: false }} />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="menu" />
-            <Stack.Screen name="sales-report" />
-            <Stack.Screen name="ai-chat" />
-            <Stack.Screen name="day-end" />
-            <Stack.Screen name="company-settings" />
-            <Stack.Screen name="waiters" />
-            <Stack.Screen name="members" />
-            <Stack.Screen name="receivables" />
-            <Stack.Screen name="waiter-history" />
-            <Stack.Screen name="locked-tables" />
-            <Stack.Screen name="kitchen-status" />
-            <Stack.Screen name="heldOrders" />
-            <Stack.Screen name="summary" />
-            <Stack.Screen name="payment" />
-            <Stack.Screen name="payment_success" />
-            <Stack.Screen name="cart" />
-            <Stack.Screen name="cash-drawer" />
-            <Stack.Screen name="cash-drawer-report" />
-            <Stack.Screen name="StaffAttendance" />
-            <Stack.Screen name="loyalty" />
-            <Stack.Screen name="loyaltyConfig" />
-            <Stack.Screen name="terminal-settings" />
-            <Stack.Screen name="customer-display" />
-            <Stack.Screen name="table-master" />
-          </Stack>
-          <StatusBar style="light" />
-        </ToastProvider>
-      </ThemeProvider>
+      <ToastProvider>
+        {/* 🔔 Staff Toaster alerts for Table Service requests */}
+        <SocketToastListener />
+        {/* 📱 Web PWA Installation / Android APK Download Prompt */}
+        <InstallAppModal />
+        {/* 🖥️ Customer Display: auto-projects onto Sunmi D3 secondary screen */}
+        <CustomerDisplayManager isPOSReady={isPOSReady} />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="login" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="table-selection" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="menu" />
+          <Stack.Screen name="sales-report" />
+          <Stack.Screen name="ai-chat" />
+          <Stack.Screen name="day-end" />
+          <Stack.Screen name="company-settings" />
+          <Stack.Screen name="waiters" />
+          <Stack.Screen name="members" />
+          <Stack.Screen name="receivables" />
+          <Stack.Screen name="waiter-history" />
+          <Stack.Screen name="locked-tables" />
+          <Stack.Screen name="kitchen-status" />
+          <Stack.Screen name="heldOrders" />
+          <Stack.Screen name="summary" />
+          <Stack.Screen name="payment" />
+          <Stack.Screen name="payment_success" />
+          <Stack.Screen name="cart" />
+          <Stack.Screen name="cash-drawer" />
+          <Stack.Screen name="cash-drawer-report" />
+          <Stack.Screen name="StaffAttendance" />
+          <Stack.Screen name="loyalty" />
+          <Stack.Screen name="loyaltyConfig" />
+          <Stack.Screen name="terminal-settings" />
+          <Stack.Screen name="customer-display" />
+          <Stack.Screen name="table-master" />
+          <Stack.Screen name="takeaway-qr" />
+          <Stack.Screen name="qr-takeaway" />
+          <Stack.Screen name="kiosk" options={{ headerShown: false }} />
+        </Stack>
+        <StatusBar style="light" />
+      </ToastProvider>
     </SafeAreaProvider>
   );
 }

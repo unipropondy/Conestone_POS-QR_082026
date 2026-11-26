@@ -66,6 +66,175 @@ router.get("/all", async (req, res) => {
     };
 
     const holdMinutes = await getHoldOvertimeMinutes();
+
+    // 🛡️ AUTO-RECONCILE: Clear ghost/stale tables whose orders are closed or fully paid
+    // NOTE: Protect active dining tables and active Takeaway QR sessions
+    try {
+      const reconcileResult = await pool.request().query(`
+        -- 🛡️ AUTO-LINK: If TableMaster has CurrentOrderId IS NULL or TotalAmount = 0 or Status = 0, but RestaurantOrderCur has an active unclosed order for this table, link it immediately!
+        UPDATE tm
+        SET tm.CurrentOrderId = roc.OrderNumber,
+            tm.TotalAmount = roc.TotalAmount,
+            tm.Status = 1,
+            tm.entry_status = COALESCE(roc.entry_status, tm.entry_status),
+            tm.StartTime = ISNULL(tm.StartTime, roc.OrderDateTime),
+            tm.ModifiedOn = GETDATE()
+        FROM TableMaster tm
+        INNER JOIN RestaurantOrderCur roc 
+          ON (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)))
+        WHERE CAST(tm.DiningSection AS VARCHAR(10)) IN ('1', '2', '3')
+          AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+          AND roc.StatusCode NOT IN (0, 4)
+          AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
+          AND (tm.CurrentOrderId IS NULL OR tm.TotalAmount = 0 OR tm.Status = 0);
+
+        DECLARE @cleared TABLE (TableId UNIQUEIDENTIFIER, TableNumber NVARCHAR(50), DiningSection INT);
+
+        UPDATE tm
+        SET tm.Status = 0, tm.entry_status = NULL, tm.PAYMENT_STATUS = 0, tm.TotalAmount = 0, tm.StartTime = NULL, tm.CurrentOrderId = NULL, tm.CustomerName = NULL, tm.Pax = NULL, tm.LockedByName = NULL
+        OUTPUT INSERTED.TableId, INSERTED.TableNumber, INSERTED.DiningSection INTO @cleared
+        FROM TableMaster tm
+        WHERE (tm.Status IN (1, 2, 3, 4) OR tm.CurrentOrderId IS NOT NULL)
+          -- 🛡️ Immediately clear tables whose order is already settled or no longer active; otherwise wait 30 mins
+          AND (
+            (EXISTS (SELECT 1 FROM SettlementHeader sh WHERE sh.BillNo = tm.CurrentOrderId) AND CAST(tm.DiningSection AS VARCHAR(10)) = '4')
+            OR (
+              -- 🛡️ Clear abandoned Kiosk tables: entry_status = 'K', TotalAmount = 0 or NULL, inactive for >= 2 minutes, and no actual order items
+              tm.entry_status = 'K'
+              AND (tm.TotalAmount = 0 OR tm.TotalAmount IS NULL)
+              AND DATEDIFF(MINUTE, ISNULL(tm.ModifiedOn, ISNULL(tm.StartTime, GETDATE())), GETDATE()) >= 2
+              AND NOT EXISTS (
+                SELECT 1 FROM RestaurantOrderDetailCur rodc
+                INNER JOIN RestaurantOrderCur roc ON rodc.OrderId = roc.OrderId
+                WHERE (roc.OrderNumber = tm.CurrentOrderId OR RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)))
+                  AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+                  AND roc.StatusCode NOT IN (0, 4)
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM CartItems ci 
+                WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) 
+                   OR RTRIM(LTRIM(ci.CartId)) = RTRIM(LTRIM(tm.TableNumber)))
+                  AND ISNULL(ci.IsVoided, 0) = 0
+                  AND DATEDIFF(HOUR, ISNULL(ci.DateCreated, GETDATE()), GETDATE()) < 12
+              )
+            )
+            OR (
+              tm.CurrentOrderId IS NOT NULL
+              AND (
+                EXISTS (
+                  SELECT 1 FROM RestaurantOrderCur roc
+                  WHERE roc.OrderNumber = tm.CurrentOrderId
+                    AND (roc.isOrderClosed = 1 OR roc.StatusCode IN (0, 4))
+                )
+                OR (
+                  DATEDIFF(SECOND, ISNULL(tm.ModifiedOn, ISNULL(tm.StartTime, GETDATE())), GETDATE()) >= 15
+                  AND NOT EXISTS (
+                    SELECT 1 FROM RestaurantOrderDetailCur rodc
+                    INNER JOIN RestaurantOrderCur roc ON rodc.OrderId = roc.OrderId
+                    WHERE roc.OrderNumber = tm.CurrentOrderId AND rodc.StatusCode <> 0
+                  )
+                )
+              )
+            )
+            OR (
+              -- Only check if CurrentOrderId is NOT NULL, AND give a 15-minute grace period for newly occupied tables (e.g. Kiosk session in progress)
+              tm.CurrentOrderId IS NOT NULL
+              AND DATEDIFF(MINUTE, ISNULL(tm.StartTime, tm.ModifiedOn), GETDATE()) >= 15
+              AND NOT EXISTS (SELECT 1 FROM RestaurantOrderCur roc WHERE roc.OrderNumber = tm.CurrentOrderId)
+            )
+            OR (
+              DATEDIFF(MINUTE, ISNULL(tm.ModifiedOn, ISNULL(tm.StartTime, GETDATE())), GETDATE()) >= 30
+              AND NOT EXISTS (
+                SELECT 1 FROM RestaurantOrderCur roc 
+                WHERE (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)) OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
+                  AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+                  AND roc.StatusCode NOT IN (0, 4)
+              )
+            )
+          )
+          -- 🛡️ DO NOT clear active Takeaway QR sessions (DiningSection 4) within active timeout (15 mins) with active session lock
+          AND NOT (
+            CAST(tm.DiningSection AS VARCHAR(10)) = '4' 
+            AND tm.entry_status = 'q' 
+            AND tm.LockedByName IS NOT NULL
+            AND DATEDIFF(MINUTE, ISNULL(tm.StartTime, tm.ModifiedOn), GETDATE()) < 15
+          )
+          -- 🛡️ DO NOT clear active Dine-In orders (DiningSection 1, 2, 3) or Kiosk sessions (entry_status = 'K') with actual active orders
+          AND NOT (
+            CAST(tm.DiningSection AS VARCHAR(10)) IN ('1', '2', '3')
+            AND EXISTS (
+              SELECT 1 FROM RestaurantOrderCur roc
+              WHERE (roc.OrderNumber = tm.CurrentOrderId OR RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)))
+                AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+                AND roc.StatusCode NOT IN (0, 4)
+                AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
+            )
+          )
+          -- 🛡️ Must NOT have any active recent CartItems (ignore legacy/stale CartItems > 12h old)
+          AND NOT EXISTS (
+            SELECT 1 FROM CartItems ci 
+            WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) 
+               OR RTRIM(LTRIM(ci.CartId)) = RTRIM(LTRIM(tm.TableNumber)))
+              AND ISNULL(ci.IsVoided, 0) = 0
+              AND DATEDIFF(HOUR, ISNULL(ci.DateCreated, GETDATE()), GETDATE()) < 12
+          )
+          -- 🛡️ Must NOT have any active unclosed orders with items in RestaurantOrderCur (Dine-In or Kiosk)
+          AND NOT EXISTS (
+            SELECT 1 FROM RestaurantOrderCur roc 
+            WHERE (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)) OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
+              AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+              AND roc.StatusCode NOT IN (0, 4)
+              AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
+          )
+          -- 🛡️ Must be verified closed
+          AND (
+            tm.CurrentOrderId IS NOT NULL 
+            OR tm.TotalAmount = 0
+          );
+
+        -- Close any empty/all-voided open orders on the cleared tables so AUTO-LINK never re-links them
+        UPDATE roc
+        SET roc.isOrderClosed = 1,
+            roc.TotalAmount = 0,
+            roc.ModifiedOn = GETDATE()
+        FROM RestaurantOrderCur roc
+        INNER JOIN @cleared c ON RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(c.TableNumber))
+        WHERE (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+          AND NOT EXISTS (
+            SELECT 1 FROM RestaurantOrderDetailCur rodc
+            WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0
+          );
+
+        SELECT TableId, TableNumber, DiningSection FROM @cleared;
+      `);
+
+      if (reconcileResult.recordset && reconcileResult.recordset.length > 0) {
+        const io = req.app.get("io");
+        if (io) {
+          const sectionMap = { "1": "SECTION_1", "2": "SECTION_2", "3": "SECTION_3", "4": "TAKEAWAY" };
+          reconcileResult.recordset.forEach((tbl) => {
+            const cleanTid = String(tbl.TableId).replace(/^\{|\}$/g, "").trim().toLowerCase();
+            const secStr = sectionMap[String(tbl.DiningSection)] || "TAKEAWAY";
+            io.emit("table_status_updated", {
+              tableId: cleanTid,
+              tableNo: tbl.TableNumber,
+              section: secStr,
+              status: 0,
+              orderId: "EMPTY",
+              totalAmount: 0,
+              startTime: 0,
+              entryStatus: null,
+              paymentStatus: 0,
+              customerName: null,
+              pax: null,
+            });
+          });
+          io.emit("tables_updated");
+        }
+      }
+    } catch (reconcileErr) {
+      console.warn("Table auto-reconciliation warning:", reconcileErr.message);
+    }
     let query = `
       SELECT TableId AS id, CAST(TableNumber AS VARCHAR(50)) AS label,
       CAST(DiningSection AS VARCHAR(10)) AS DiningSection, LockedByName as lockedByName,
@@ -182,7 +351,17 @@ router.post("/unlock-persistent", async (req, res) => {
         DECLARE @temp TABLE (TableNumber NVARCHAR(50), DiningSection VARCHAR(10), ModifiedOn VARCHAR(50));
 
         UPDATE TableMaster 
-        SET Status = 0, entry_status = NULL, LockedByName = NULL, TotalAmount = 0, StartTime = NULL, ModifiedBy = @ModifiedBy, ModifiedOn = GETDATE(), CustomerName = NULL, Pax = NULL
+        SET Status = 0, entry_status = NULL, PAYMENT_STATUS = 0, LockedByName = NULL, TotalAmount = 0, StartTime = NULL, ModifiedBy = @ModifiedBy, ModifiedOn = GETDATE(), CustomerName = NULL, Pax = NULL,
+            CurrentOrderId = CASE
+              WHEN NOT EXISTS (
+                SELECT 1 FROM RestaurantOrderCur roc 
+                WHERE (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(TableMaster.TableNumber)) OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(TableMaster.CurrentOrderId AS NVARCHAR(100)))
+                  AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+                  AND roc.StatusCode NOT IN (0, 3, 4)
+                  AND NOT EXISTS (SELECT 1 FROM SettlementHeader sh WHERE sh.BillNo = roc.OrderNumber)
+              ) THEN NULL
+              ELSE CurrentOrderId
+            END
         OUTPUT INSERTED.TableNumber, INSERTED.DiningSection, CONVERT(VARCHAR, INSERTED.ModifiedOn, 126) AS ModifiedOn
         INTO @temp
         WHERE TableId = @tableId;
@@ -311,6 +490,545 @@ router.post("/save-guest", async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     console.error("SAVE GUEST ERROR:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// In-memory tracking of active takeaway sessions to preserve table for the same client session
+// Map<sessionId, { tableId: string, tableNo: string, assignedAt: number }>
+const takeawaySessionMap = new Map();
+const TAKEAWAY_SESSION_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+
+// ✅ Route: POST /api/tables/auto-assign-takeaway
+// Concurrency-safe, session-aware automatic table assignment for Takeaway QR orders (TW1 to TW20)
+router.post("/auto-assign-takeaway", async (req, res) => {
+  const { customerName, pax, sessionId, tableId } = req.body;
+  const guestNameVal = customerName && customerName.trim() ? customerName.trim().substring(0, 9) : "Takeaway";
+  const paxVal = pax ? parseInt(pax) : 1;
+  const cleanSessionId = sessionId && String(sessionId).trim() !== "" ? String(sessionId).trim() : null;
+  const cleanTableId = tableId && String(tableId).trim() !== "" ? String(tableId).replace(/^\{|\}$/g, "").trim() : null;
+
+  try {
+    const pool = await poolPromise;
+    const now = Date.now();
+
+    // 1. Purge expired sessions from memory
+    for (const [sId, sess] of takeawaySessionMap.entries()) {
+      if (now - sess.assignedAt > TAKEAWAY_SESSION_TIMEOUT_MS) {
+        takeawaySessionMap.delete(sId);
+      }
+    }
+
+    // 2. Check if this client session already holds an active table (by tableId, in-memory, or in TableMaster.LockedByName)
+    let existingTableId = cleanTableId || (cleanSessionId ? takeawaySessionMap.get(cleanSessionId)?.tableId : null);
+    if (existingTableId || cleanSessionId) {
+      try {
+        const verifyReq = pool.request();
+        let verifySql = `
+          SELECT TableId, TableNumber, DiningSection, Status, entry_status, PAYMENT_STATUS, CurrentOrderId, CustomerName, Pax, TotalAmount
+          FROM TableMaster
+          WHERE DiningSection = '4'
+        `;
+        if (existingTableId && cleanSessionId) {
+          verifyReq.input("tid", sql.NVarChar(100), existingTableId);
+          verifyReq.input("sessId", sql.NVarChar(100), cleanSessionId);
+          verifySql += ` AND (
+            (TRY_CAST(@tid AS UNIQUEIDENTIFIER) IS NOT NULL AND TableId = TRY_CAST(@tid AS UNIQUEIDENTIFIER))
+            OR TableNumber = @tid
+            OR LockedByName = @sessId
+          )`;
+        } else if (existingTableId) {
+          verifyReq.input("tid", sql.NVarChar(100), existingTableId);
+          verifySql += ` AND (
+            (TRY_CAST(@tid AS UNIQUEIDENTIFIER) IS NOT NULL AND TableId = TRY_CAST(@tid AS UNIQUEIDENTIFIER))
+            OR TableNumber = @tid
+          )`;
+        } else if (cleanSessionId) {
+          verifyReq.input("sessId", sql.NVarChar(100), cleanSessionId);
+          verifySql += ` AND LockedByName = @sessId`;
+        }
+        verifySql += `
+            AND Status = 1 
+            AND entry_status = 'q'
+            AND (PAYMENT_STATUS = 0 OR PAYMENT_STATUS IS NULL)
+            AND DATEDIFF(MINUTE, ISNULL(StartTime, ModifiedOn), GETDATE()) < 15
+            AND (
+              CurrentOrderId IS NULL 
+              OR (
+                NOT EXISTS (
+                  SELECT 1 FROM RestaurantOrderCur roc 
+                  WHERE (roc.OrderNumber = CurrentOrderId OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(CurrentOrderId AS NVARCHAR(100)))
+                    AND roc.isOrderClosed = 1
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM SettlementHeader sh WHERE sh.BillNo = CurrentOrderId
+                )
+              )
+            );
+        `;
+
+        const verifyResult = await verifyReq.query(verifySql);
+
+        if (verifyResult.recordset && verifyResult.recordset.length > 0) {
+          const existingRow = verifyResult.recordset[0];
+          if (cleanSessionId) {
+            takeawaySessionMap.set(cleanSessionId, {
+              tableId: existingRow.TableId,
+              tableNo: existingRow.TableNumber,
+              assignedAt: now,
+              customerName: guestNameVal,
+            });
+          }
+
+          // Update customerName in DB if a real name is now provided
+          if (guestNameVal && guestNameVal !== "Takeaway") {
+            try {
+              await pool.request()
+                .input("tid", sql.UniqueIdentifier, existingRow.TableId)
+                .input("cname", sql.NVarChar(50), guestNameVal)
+                .query(`UPDATE TableMaster SET CustomerName = @cname, ModifiedOn = GETDATE() WHERE TableId = @tid`);
+
+              const io = req.app.get("io");
+              if (io) {
+                io.emit("table_status_updated", {
+                  tableId: String(existingRow.TableId).toLowerCase(),
+                  status: 1,
+                  totalAmount: existingRow.TotalAmount || 0,
+                  tableNo: existingRow.TableNumber,
+                  section: "TAKEAWAY",
+                  diningSection: "4",
+                  customerName: guestNameVal,
+                  entryStatus: "q",
+                });
+              }
+            } catch (nameErr) {
+              console.warn("Failed to update takeaway customer name:", nameErr.message);
+            }
+          }
+
+          console.log(`♻️ [Auto-Assign Takeaway] Re-using active table ${existingRow.TableNumber} for existing session "${cleanSessionId || existingTableId}"`);
+          return res.json({
+            success: true,
+            isExistingSession: true,
+            table: {
+              tableId: String(existingRow.TableId),
+              tableNo: existingRow.TableNumber,
+              section: "TAKEAWAY",
+              diningSection: "4",
+              customerName: guestNameVal,
+              pax: paxVal,
+            },
+          });
+        } else if (cleanSessionId) {
+          takeawaySessionMap.delete(cleanSessionId);
+        }
+      } catch (checkErr) {
+        console.warn("Session table check warning:", checkErr.message);
+      }
+    }
+
+    // 3. Concurrency-safe atomic reservation of a new table from TW1 to TW20
+    const transaction = new sql.Transaction(pool);
+    await transaction.begin();
+
+    try {
+      let candidateQuery = '';
+      const candidateReq = transaction.request();
+
+      if (cleanTableId) {
+        candidateReq.input("requestedTid", sql.NVarChar(100), cleanTableId);
+        candidateQuery = `
+          SELECT TOP 1
+            tm.TableId,
+            tm.TableNumber,
+            tm.DiningSection,
+            CAST(REPLACE(tm.TableNumber, 'TW', '') AS INT) as TwNum
+          FROM TableMaster tm WITH (UPDLOCK, ROWLOCK, HOLDLOCK)
+          WHERE tm.DiningSection = '4'
+            AND (
+              (TRY_CAST(@requestedTid AS UNIQUEIDENTIFIER) IS NOT NULL AND tm.TableId = TRY_CAST(@requestedTid AS UNIQUEIDENTIFIER))
+              OR tm.TableNumber = @requestedTid
+            )
+            AND (
+              -- Either completely empty/free
+              (tm.Status = 0 OR tm.Status IS NULL)
+              -- OR an abandoned session (> 15 minutes inactive with NO order and NO cart items)
+              OR (
+                tm.Status = 1 
+                AND tm.entry_status = 'q'
+                AND DATEDIFF(MINUTE, ISNULL(tm.StartTime, tm.ModifiedOn), GETDATE()) >= 15
+                AND NOT EXISTS (
+                  SELECT 1 FROM RestaurantOrderCur roc WITH (NOLOCK)
+                  WHERE (roc.Tableno = tm.TableNumber OR roc.OrderNumber = tm.CurrentOrderId OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
+                    AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM CartItems ci WITH (NOLOCK)
+                  WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) OR ci.CartId = tm.TableNumber)
+                )
+              )
+            )
+            -- Ensure NO active unclosed order exists on this table
+            AND NOT EXISTS (
+              SELECT 1 FROM RestaurantOrderCur rocActive WITH (NOLOCK)
+              WHERE RTRIM(LTRIM(rocActive.Tableno)) = RTRIM(LTRIM(tm.TableNumber))
+                AND (rocActive.isOrderClosed = 0 OR rocActive.isOrderClosed IS NULL)
+            )
+            -- Ensure NO items in CartItems
+            AND NOT EXISTS (
+              SELECT 1 FROM CartItems ci WITH (NOLOCK)
+              WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) OR ci.CartId = tm.TableNumber)
+            );
+        `;
+      } else {
+        // Find the first available table between TW1 and TW20 ordered by number (1 to 20).
+        // Uses UPDLOCK, ROWLOCK, HOLDLOCK to guarantee atomic selection and lock out race conditions.
+        candidateQuery = `
+          SELECT TOP 1
+            tm.TableId,
+            tm.TableNumber,
+            tm.DiningSection,
+            CAST(REPLACE(tm.TableNumber, 'TW', '') AS INT) as TwNum
+          FROM TableMaster tm WITH (UPDLOCK, ROWLOCK, HOLDLOCK)
+          WHERE tm.DiningSection = '4'
+            AND tm.TableNumber LIKE 'TW[0-9]%'
+            AND CAST(REPLACE(tm.TableNumber, 'TW', '') AS INT) BETWEEN 1 AND 20
+            AND (
+              -- Either completely empty/free
+              (tm.Status = 0 OR tm.Status IS NULL)
+              -- OR an abandoned session (> 15 minutes inactive with NO order and NO cart items)
+              OR (
+                tm.Status = 1 
+                AND tm.entry_status = 'q'
+                AND DATEDIFF(MINUTE, ISNULL(tm.StartTime, tm.ModifiedOn), GETDATE()) >= 15
+                AND NOT EXISTS (
+                  SELECT 1 FROM RestaurantOrderCur roc WITH (NOLOCK)
+                  WHERE (roc.Tableno = tm.TableNumber OR roc.OrderNumber = tm.CurrentOrderId OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
+                    AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM CartItems ci WITH (NOLOCK)
+                  WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) OR ci.CartId = tm.TableNumber)
+                )
+              )
+            )
+            -- Ensure NO active unclosed order exists on this table
+            AND NOT EXISTS (
+              SELECT 1 FROM RestaurantOrderCur rocActive WITH (NOLOCK)
+              WHERE RTRIM(LTRIM(rocActive.Tableno)) = RTRIM(LTRIM(tm.TableNumber))
+                AND (rocActive.isOrderClosed = 0 OR rocActive.isOrderClosed IS NULL)
+            )
+            -- Ensure NO items in CartItems
+            AND NOT EXISTS (
+              SELECT 1 FROM CartItems ci WITH (NOLOCK)
+              WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) OR ci.CartId = tm.TableNumber)
+            )
+          ORDER BY CAST(REPLACE(tm.TableNumber, 'TW', '') AS INT) ASC;
+        `;
+      }
+
+      const candidateResult = await candidateReq.query(candidateQuery);
+
+      if (!candidateResult.recordset || candidateResult.recordset.length === 0) {
+        await transaction.rollback();
+        return res.status(409).json({
+          success: false,
+          error: "NO_TABLES_AVAILABLE",
+          message: cleanTableId
+            ? `Takeaway table ${cleanTableId} is currently occupied or unavailable. Please choose another table or place your order at the counter.`
+            : "All takeaway tables (TW1–TW20) are currently occupied. Please wait a moment or place your order at the counter.",
+        });
+      }
+
+      const assigned = candidateResult.recordset[0];
+      const assignedTableId = assigned.TableId;
+      const assignedTableNo = assigned.TableNumber;
+
+      // 4. Reserve / assign this table atomically: set Status = 1, entry_status = 'q', customerName, StartTime, clear stale OrderId
+      await transaction.request()
+        .input("tableId", sql.UniqueIdentifier, assignedTableId)
+        .input("customerName", sql.NVarChar(50), guestNameVal)
+        .input("pax", sql.Int, paxVal)
+        .input("sessionId", sql.NVarChar(100), cleanSessionId)
+        .query(`
+          UPDATE TableMaster
+          SET Status = 1,
+              entry_status = 'q',
+              PAYMENT_STATUS = 0,
+              CustomerName = @customerName,
+              Pax = @pax,
+              StartTime = GETDATE(),
+              ModifiedOn = GETDATE(),
+              CurrentOrderId = NULL,
+              TotalAmount = 0,
+              LockedByName = @sessionId
+          WHERE TableId = @tableId;
+        `);
+
+      const selectResult = await transaction.request()
+        .input("tableId", sql.UniqueIdentifier, assignedTableId)
+        .query(`
+          SELECT 
+            TableId,
+            TableNumber,
+            DiningSection,
+            Status,
+            TotalAmount,
+            CONVERT(VARCHAR, StartTime, 126) AS StartTime,
+            CONVERT(VARCHAR, ModifiedOn, 126) AS ModifiedOn,
+            entry_status AS entryStatus
+          FROM TableMaster
+          WHERE TableId = @tableId;
+        `);
+
+      await transaction.commit();
+
+      const row = selectResult.recordset[0];
+
+      // 5. Store session in memory
+      if (cleanSessionId) {
+        takeawaySessionMap.set(cleanSessionId, {
+          tableId: assignedTableId,
+          tableNo: assignedTableNo,
+          assignedAt: now,
+          customerName: guestNameVal,
+        });
+      }
+
+      // 6. Emit real-time socket event so POS, KDS, and waitstaff screens update immediately
+      const io = req.app.get("io");
+      if (io) {
+        io.emit("table_status_updated", {
+          tableId: String(assignedTableId).toLowerCase(),
+          status: 1,
+          totalAmount: 0,
+          startTime: row?.StartTime,
+          tableNo: assignedTableNo,
+          section: "TAKEAWAY",
+          modifiedOn: row?.ModifiedOn,
+          entryStatus: "q",
+          customerName: guestNameVal,
+          pax: paxVal,
+        });
+      }
+
+      console.log(`✅ [Auto-Assign Takeaway] Successfully assigned table ${assignedTableNo} (${assignedTableId}) to customer "${guestNameVal}" (Session: ${cleanSessionId || 'none'})`);
+
+      return res.json({
+        success: true,
+        table: {
+          tableId: String(assignedTableId),
+          tableNo: assignedTableNo,
+          section: "TAKEAWAY",
+          diningSection: "4",
+          customerName: guestNameVal,
+          pax: paxVal,
+        },
+      });
+    } catch (txnErr) {
+      await transaction.rollback();
+      throw txnErr;
+    }
+  } catch (err) {
+    console.error("❌ AUTO-ASSIGN TAKEAWAY ERROR:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ✅ Route: ALL /api/tables/auto-reconcile-takeaway
+// Auto-releases QR takeaway tables whose sessions expired (> 15 mins) without placing an order
+router.all("/auto-reconcile-takeaway", async (req, res) => {
+  try {
+    const pool = await poolPromise;
+    const expiredRes = await pool.request().query(`
+      DECLARE @cleared TABLE (TableId UNIQUEIDENTIFIER, TableNumber NVARCHAR(50), DiningSection INT);
+
+      UPDATE tm
+      SET tm.Status = 0, tm.entry_status = NULL, tm.TotalAmount = 0, tm.StartTime = NULL, 
+          tm.CurrentOrderId = NULL, tm.CustomerName = NULL, tm.Pax = NULL, tm.LockedByName = NULL,
+          tm.ModifiedOn = GETDATE()
+      OUTPUT INSERTED.TableId, INSERTED.TableNumber, INSERTED.DiningSection INTO @cleared
+      FROM TableMaster tm
+      WHERE tm.DiningSection = '4'
+        AND tm.Status = 1
+        AND tm.entry_status = 'q'
+        AND (tm.PAYMENT_STATUS IS NULL OR tm.PAYMENT_STATUS = 0)
+        AND tm.StartTime IS NOT NULL
+        AND DATEDIFF(minute, tm.StartTime, GETDATE()) >= 15
+        AND (
+          tm.CurrentOrderId IS NULL 
+          OR NOT EXISTS (
+            SELECT 1 FROM RestaurantOrderCur roc 
+            WHERE (roc.OrderNumber = tm.CurrentOrderId OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
+              AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+          )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM CartItems ci WHERE ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) OR ci.CartId = tm.TableNumber
+        );
+
+      SELECT TableId, TableNumber, DiningSection FROM @cleared;
+    `);
+
+    const cleared = expiredRes.recordset || [];
+    const io = req.app.get("io");
+    if (io && cleared.length > 0) {
+      cleared.forEach(tbl => {
+        const cleanTid = String(tbl.TableId).replace(/^\{|\}$/g, "").trim().toLowerCase();
+        io.emit("table_status_updated", {
+          tableId: cleanTid,
+          tableNo: tbl.TableNumber,
+          section: "TAKEAWAY",
+          status: 0,
+          orderId: "EMPTY",
+          totalAmount: 0,
+          startTime: 0,
+          entryStatus: null,
+          paymentStatus: 0,
+          customerName: null,
+          pax: null,
+        });
+      });
+      io.emit("tables_updated");
+    }
+
+    res.json({ success: true, clearedCount: cleared.length, clearedTables: cleared });
+  } catch (err) {
+    console.error("❌ AUTO-RECONCILE TAKEAWAY ERROR:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ✅ Route: POST /api/tables/release-takeaway
+// Releases an un-ordered or closed Takeaway QR table immediately upon logout or session termination
+router.post("/release-takeaway", async (req, res) => {
+  const { tableId, tableNo, sessionId } = req.body;
+  if (!tableId && !tableNo && !sessionId) {
+    return res.status(400).json({ error: "tableId, tableNo, or sessionId required" });
+  }
+
+  try {
+    const pool = await poolPromise;
+    const cleanSessionId = sessionId && String(sessionId).trim() !== "" ? String(sessionId).trim() : null;
+    const cleanTableNo = tableNo && String(tableNo).trim() !== "" ? String(tableNo).trim() : null;
+    const cleanTableId = tableId && String(tableId).trim() !== "" ? String(tableId).replace(/^\{|\}$/g, "").trim() : null;
+
+    // 1. Find the table row(s) in TableMaster
+    const findReq = pool.request();
+    let findSql = `
+      SELECT TableId, TableNumber, DiningSection, Status, entry_status, CurrentOrderId, CustomerName, LockedByName
+      FROM TableMaster
+      WHERE DiningSection = '4'
+    `;
+
+    const conditions = [];
+    if (cleanTableId) {
+      findReq.input("tid", sql.UniqueIdentifier, cleanTableId);
+      conditions.push("TableId = @tid");
+    }
+    if (cleanTableNo) {
+      findReq.input("tno", sql.NVarChar(50), cleanTableNo);
+      conditions.push("TableNumber = @tno");
+    }
+    if (cleanSessionId) {
+      findReq.input("sessId", sql.NVarChar(100), cleanSessionId);
+      conditions.push("LockedByName = @sessId");
+    }
+
+    if (conditions.length === 0) {
+      return res.status(400).json({ error: "Invalid parameters" });
+    }
+
+    findSql += ` AND (${conditions.join(" OR ")})`;
+
+    const findRes = await findReq.query(findSql);
+    const tablesToRelease = findRes.recordset || [];
+
+    const io = req.app.get("io");
+    let releasedCount = 0;
+
+    for (const tbl of tablesToRelease) {
+      const tId = tbl.TableId;
+      const tNo = tbl.TableNumber;
+
+      // 2. Check if an active unclosed order exists with active items
+      const checkReq = pool.request()
+        .input("tid", sql.UniqueIdentifier, tId)
+        .input("tno", sql.NVarChar(50), tNo);
+
+      const checkSql = `
+        SELECT TOP 1 roc.OrderId
+        FROM RestaurantOrderCur roc WITH (NOLOCK)
+        WHERE (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(@tno)) OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(@tid AS NVARCHAR(100)))
+          AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+          AND EXISTS (
+            SELECT 1 FROM RestaurantOrderDetailCur d WITH (NOLOCK)
+            WHERE d.OrderId = roc.OrderId AND d.StatusCode <> 0
+          )
+      `;
+      const activeRes = await checkReq.query(checkSql);
+
+      if (activeRes.recordset && activeRes.recordset.length > 0) {
+        console.log(`ℹ️ [Release Takeaway] Table ${tNo} has active unclosed order (${activeRes.recordset[0].OrderId}). Skipping release.`);
+        continue;
+      }
+
+      // 3. Table is free of active orders -> Release it completely
+      await pool.request()
+        .input("tid", sql.UniqueIdentifier, tId)
+        .input("tno", sql.NVarChar(50), tNo)
+        .query(`
+          UPDATE TableMaster
+          SET Status = 0,
+              entry_status = NULL,
+              PAYMENT_STATUS = 0,
+              CustomerName = NULL,
+              Pax = NULL,
+              StartTime = NULL,
+              CurrentOrderId = NULL,
+              TotalAmount = 0,
+              LockedByName = NULL,
+              ModifiedOn = GETDATE()
+          WHERE TableId = @tid AND DiningSection = '4';
+
+          -- Also clear any draft cart items for this table
+          DELETE FROM CartItems
+          WHERE CartId = CAST(@tid AS NVARCHAR(128)) OR CartId = @tno;
+        `);
+
+      // 4. Remove session from in-memory tracking
+      for (const [sId, sess] of takeawaySessionMap.entries()) {
+        if (sess.tableId === tId || sess.tableNo === tNo || (cleanSessionId && sId === cleanSessionId)) {
+          takeawaySessionMap.delete(sId);
+        }
+      }
+
+      // 5. Emit real-time table status update to POS so table turns white immediately
+      if (io) {
+        io.emit("table_status_updated", {
+          tableId: String(tId).toLowerCase(),
+          status: 0,
+          totalAmount: 0,
+          startTime: null,
+          tableNo: tNo,
+          section: "TAKEAWAY",
+          diningSection: "4",
+          customerName: null,
+          entryStatus: null,
+        });
+      }
+
+      releasedCount++;
+      console.log(`✅ [Release Takeaway] Table ${tNo} (${tId}) released successfully.`);
+    }
+
+    if (cleanSessionId) {
+      takeawaySessionMap.delete(cleanSessionId);
+    }
+
+    res.json({ success: true, releasedCount });
+  } catch (err) {
+    console.error("RELEASE TAKEAWAY ERROR:", err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -583,19 +1301,28 @@ router.get("/:tableId", async (req, res) => {
       .input("tableId", sql.VarChar(50), cleanTableId)
       .query(`
         SELECT 
-          TableId AS id, 
-          TableNumber AS label,
-          DiningSection, 
-          Status, 
-          CONVERT(VARCHAR, StartTime, 126) as StartTime, 
-          ISNULL(TotalAmount, 0) as totalAmount, 
-          CurrentOrderId as currentOrderId,
-          LockedByName as lockedByName,
-          entry_status AS entryStatus,
-          CustomerName as customerName,
-          Pax as pax
-        FROM TableMaster
-        WHERE TableId = @tableId
+          tm.TableId AS id, 
+          tm.TableNumber AS label,
+          tm.DiningSection, 
+          tm.Status, 
+          CONVERT(VARCHAR, tm.StartTime, 126) as StartTime, 
+          ISNULL(tm.TotalAmount, 0) as totalAmount, 
+          tm.CurrentOrderId as currentOrderId,
+          tm.LockedByName as lockedByName,
+          tm.entry_status AS entryStatus,
+          ISNULL(NULLIF(tm.CustomerName, 'Guest'), h.CustomerName) as customerName,
+          h.CustomerId as customerId,
+          h.MobileNo as mobileNo,
+          tm.Pax as pax
+        FROM TableMaster tm
+        OUTER APPLY (
+          SELECT TOP 1 CustomerId, CustomerName, MobileNo 
+          FROM RestaurantOrderCur 
+          WHERE (OrderNumber = tm.CurrentOrderId 
+                 OR (RTRIM(LTRIM(Tableno)) = RTRIM(LTRIM(tm.TableNumber)) AND (isOrderClosed = 0 OR isOrderClosed IS NULL)))
+          ORDER BY CASE WHEN OrderNumber = tm.CurrentOrderId THEN 0 ELSE 1 END, CreatedOn DESC
+        ) h
+        WHERE tm.TableId = @tableId
       `);
 
     if (result.recordset.length === 0) {

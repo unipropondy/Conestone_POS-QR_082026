@@ -180,9 +180,18 @@ export default function PaymentSuccess() {
     } else if (params.isSplit === "true") {
       setShowSplitConfirmModal(true);
     } else {
+      // Use section param if set; fall back to orderType to decide TAKEAWAY vs Dining section
+      const isTakeaway = orderType === "TAKEAWAY" || section === "TAKEAWAY";
+      const effectiveSection = (section && section.trim() !== "")
+        ? section
+        : (isTakeaway ? "TAKEAWAY" : "SECTION_1");
+      const targetMode = isTakeaway ? "TAKEAWAY" : "DINE_IN";
+      const { useOrderContextStore } = require("../stores/orderContextStore");
+      useOrderContextStore.getState().setServiceMode(targetMode);
+      useOrderContextStore.getState().setActiveSection(effectiveSection);
       router.replace({
         pathname: "/(tabs)/category",
-        params: { section },
+        params: { section: effectiveSection },
       });
     }
   };
@@ -297,49 +306,21 @@ export default function PaymentSuccess() {
 
   React.useEffect(() => {
     const generalSettings = useGeneralSettingsStore.getState().settings;
-    const runAutoPrintFlow = async () => {
-      const enableReceiptPrint = generalSettings.enableReceiptPrint !== undefined ? generalSettings.enableReceiptPrint : true;
-      
-      if (enableReceiptPrint) {
-        await handlePrint();
-      } else {
-        await openDrawerForCash();
-      }
-    };
-    runAutoPrintFlow();
 
-    // Play custom voice audio asset
-    const playSuccessAudio = async () => {
+    // ⚡ 1. Play custom voice audio IMMEDIATELY on screen mount without waiting
+    const playSuccessAudio = () => {
       try {
         if (Platform.OS === "web") {
           const audioAsset = require("../assets/Voice/Thank you, have a nice day.mp3");
           const uri = typeof audioAsset === "object" && audioAsset.default ? audioAsset.default : audioAsset;
           const audio = new window.Audio(uri);
           audio.volume = 1.0;
-          await audio.play();
+          audio.play().catch((err) => console.warn("[Voice Audio] Web play prevented:", err));
         } else {
-          const { Audio } = require("expo-av");
-          try {
-            await Audio.setAudioModeAsync({
-              playsInSilentModeIOS: true,
-              staysActiveInBackground: true,
-              shouldDuckAndroid: false,
-              allowsRecordingIOS: false,
-            });
-          } catch (_) {}
-          
+          const { createAudioPlayer } = require("expo-audio");
           const thankYouSound = require("../assets/Voice/Thank you, have a nice day.mp3");
-          const { sound } = await Audio.Sound.createAsync(
-            thankYouSound,
-            { shouldPlay: true, volume: 1.0 }
-          );
-          if (sound) {
-            sound.setOnPlaybackStatusUpdate((status: any) => {
-              if (status.didJustFinish) {
-                sound.unloadAsync().catch(() => {});
-              }
-            });
-          }
+          const player = createAudioPlayer(thankYouSound);
+          player.play();
         }
       } catch (err) {
         console.warn("Failed to play custom success voice audio:", err);
@@ -349,7 +330,15 @@ export default function PaymentSuccess() {
       playSuccessAudio();
     }
 
-    // Auto-redirect to main screen after 1.2 seconds
+    // ⚡ 2. Non-blocking Fire-and-Forget Print & Cash Drawer Flow
+    const enableReceiptPrint = generalSettings.enableReceiptPrint !== undefined ? generalSettings.enableReceiptPrint : true;
+    if (enableReceiptPrint) {
+      handlePrint().catch((err) => console.warn("[Print] Non-blocking print warning:", err));
+    } else {
+      openDrawerForCash().catch((err) => console.warn("[Cash Drawer] Non-blocking drawer warning:", err));
+    }
+
+    // ⚡ 3. Auto-redirect to main screen after 1.2 seconds
     const timer = setTimeout(() => {
       handleDone();
     }, 1200);
@@ -396,12 +385,16 @@ export default function PaymentSuccess() {
             <Ionicons name="checkmark-circle" size={80} color={Theme.success} />
           </View>
 
-          <Text style={styles.title}>{params.isLedgerCollection === "true" ? "Member Payment Collected" : "Payment Successful"}</Text>
+          <Text style={styles.title}>
+            {params.isLedgerCollection === "true" 
+              ? (params.isMember === "true" ? "Member Payment Collected" : "Credit Payment Collected") 
+              : "Payment Successful"}
+          </Text>
           <Text style={styles.orderText}>{params.isLedgerCollection === "true" ? `Settlement ID: ${orderId}` : `Order #${orderId}`}</Text>
 
           <Text style={styles.sub}>
             {params.isLedgerCollection === "true"
-              ? `Member Account Settlement`
+              ? (params.isMember === "true" ? "Member Account Settlement" : "Credit Customer Account Settlement")
               : (orderType === "DINE_IN"
                 ? `Table ${tableNo} • ${formatSection(section)}`
                 : `Takeaway • ${formatSection(section)}`)}

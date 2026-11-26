@@ -6,8 +6,8 @@ import {
   Animated,
   FlatList,
   Modal,
-  Pressable,
   Platform,
+  Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -17,12 +17,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { API_URL } from "../../constants/Config";
 import { Fonts } from "../../constants/Fonts";
 import { Theme } from "../../constants/theme";
 import { OrderItem, useActiveOrdersStore } from "../../stores/activeOrdersStore";
 import { useAuthStore } from "../../stores/authStore";
-import { API_URL } from "../../constants/Config";
 import { useGeneralSettingsStore } from "../../stores/generalSettingsStore";
+import { getComboChildDishes, ComboChildDish } from "../kitchen-status";
 
 const URGENCY_FRESH = 15;
 const URGENCY_WARN = 30;
@@ -50,6 +51,47 @@ const getTasteModifierText = (item: any) =>
   ]
     .filter(Boolean)
     .join(" • ");
+
+const getIncludedComboDishes = (item: any): string[] => {
+  let sels = item.comboSelections || item.combos || item.selectedCombos;
+  if (!sels || (Array.isArray(sels) && sels.length === 0)) {
+    const raw = item.ComboDetailsJSON || item.comboDetailsJSON;
+    if (raw) {
+      try {
+        const p = typeof raw === "string" ? JSON.parse(raw) : raw;
+        sels = Array.isArray(p) ? p : (p.groups || p.items || p.selections || []);
+      } catch {
+        sels = [];
+      }
+    }
+  }
+  if (!Array.isArray(sels) && typeof sels === "object" && sels !== null) {
+    sels = sels.groups || sels.items || sels.selections || [];
+  }
+
+  if (!Array.isArray(sels) || sels.length === 0) {
+    const desc = item.Description || item.description || item.note || item.notes;
+    if (desc && typeof desc === "string" && !desc.toLowerCase().includes("combo promotion")) {
+      const parts = desc.split(/[\•\n]/).map((s: string) => s.trim().replace(/^[\-\*\•]\s*/, "")).filter(Boolean);
+      if (parts.length > 0) return parts;
+    }
+    return [];
+  }
+
+  const result: string[] = [];
+  sels.forEach((g: any) => {
+    const choices = g.items || g.dishes || g.selections || g.selectedDishes || (Array.isArray(g) ? g : (g.name || g.DishName || g.itemName || g.dishName ? [g] : []));
+    if (Array.isArray(choices)) {
+      choices.forEach((opt: any) => {
+        const optName = opt.name || opt.DishName || opt.itemName || opt.dishName || "";
+        if (optName) {
+          result.push(optName);
+        }
+      });
+    }
+  });
+  return result;
+};
 
 const URGENCY_UI: Record<UrgencyLevel, { primary: string; label: string; icon: keyof typeof Ionicons.glyphMap }> = {
   fresh: { primary: Theme.success, label: "ON TRACK", icon: "checkmark-circle-outline" },
@@ -113,23 +155,76 @@ const OrderCard = React.memo(function OrderCard({ item, cardHeight, pulseAnim, g
       <View style={[styles.urgencyBar, { backgroundColor: ui.primary }]} />
       <View style={styles.cardHeader}>
         <View style={styles.headerRow}>
-          <Text style={styles.tableInfo} numberOfLines={1}>
-            {item.context.orderType === "DINE_IN"
-              ? `${formatSection(item.context.section)} • Table ${item.context.tableNo}`
-              : `Takeaway • #${item.context.takeawayNo || item.orderId.slice(-4)}`}
-          </Text>
+          {(() => {
+            const isKiosk =
+              item.entryStatus === "K" ||
+              item.context?.entryStatus === "K" ||
+              String(item.context?.entryStatus || "").trim().toUpperCase() === "K";
+
+            if (isKiosk) {
+              const isTent = !!(item.context?.isTentNumber || item.context?.tentNumber);
+              const tentVal = item.context?.tentNumber || item.context?.tableNo || "";
+
+              if (isTent && tentVal) {
+                // 2. Enter Tent Number: Display customer-entered Tent Number instead of Section and Table
+                const displayTent = String(tentVal).toLowerCase().startsWith("tent") ? tentVal : `Tent ${tentVal}`;
+                return (
+                  <Text style={styles.tableInfo} numberOfLines={1}>
+                    {displayTent}
+                  </Text>
+                );
+              }
+
+              // 1. Self Collect: Hide Section Number and Table Number
+              return (
+                <Text style={styles.tableInfo} numberOfLines={1}>
+                  Self Collect
+                </Text>
+              );
+            }
+
+            return (
+              <Text style={styles.tableInfo} numberOfLines={1}>
+                {item.context.orderType === "DINE_IN"
+                  ? `${formatSection(item.context.section)} • Table ${item.context.tableNo}`
+                  : (() => {
+                    const tbl = item.context.tableNo || item.context.takeawayNo || "";
+                    const cleanTbl = String(tbl).trim();
+                    const formattedTbl = cleanTbl.toUpperCase().startsWith("TW") ? cleanTbl.toUpperCase() : (cleanTbl ? `TW${cleanTbl}` : "TW");
+                    const shortOrd = item.orderId ? `#${String(item.orderId).slice(-4)}` : "";
+                    return `TW - ${formattedTbl} ${shortOrd}`.trim();
+                  })()}
+              </Text>
+            );
+          })()}
           <Animated.Text style={[styles.timer, { color: ui.primary, opacity: timerOpacity }]}>
             {minutes}:{seconds.toString().padStart(2, "00")}
           </Animated.Text>
         </View>
         <View style={styles.headerRow}>
-          <Text style={styles.orderIdText}>#{item.orderId}</Text>
+          {(() => {
+            const isKiosk =
+              item.entryStatus === "K" ||
+              item.context?.entryStatus === "K" ||
+              String(item.context?.entryStatus || "").trim().toUpperCase() === "K";
+
+            if (isKiosk) {
+              const last4 = String(item.orderId || "").slice(-4);
+              return (
+                <Text style={[styles.orderIdText, { fontWeight: "900", fontFamily: Fonts.black, fontSize: 18, color: Theme.textPrimary }]}>
+                  #{last4}
+                </Text>
+              );
+            }
+
+            return <Text style={styles.orderIdText}>#{item.orderId}</Text>;
+          })()}
           <View style={[styles.statusBadge, { borderColor: ui.primary + "40" }]}>
             <Ionicons name={ui.icon} size={10} color={ui.primary} />
             <Text style={[styles.statusBadgeText, { color: ui.primary }]}>{ui.label}</Text>
           </View>
         </View>
-        
+
         {/* 🍽️ LIVE ITEM COUNT & ACTIONS ROW */}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, flexWrap: 'wrap', gap: 6 }}>
           {/* Left Side: Badges */}
@@ -217,14 +312,14 @@ const OrderCard = React.memo(function OrderCard({ item, cardHeight, pulseAnim, g
                   <View style={[styles.itemTextWrap, { marginLeft: 10 }]}>
                     <View style={styles.itemTitleRow}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap' }}>
-                        <Text 
+                        <Text
                           style={[
-                            styles.itemName, 
+                            styles.itemName,
                             (i.status === "VOIDED" || String(i.note || "").toUpperCase().includes("VOID")) && styles.itemVoided
-                          ]} 
+                          ]}
                           numberOfLines={2}
                         >
-                          {i.name}
+                          {i.name || i.DishName || i.dishName || i.PromotionName || i.Name || i.ProductName || i.Description || "Dish"}
                         </Text>
                         {(!!i.isTakeaway || !!i.IsTakeaway || !!i.isTakeAway || !!i.IsTakeAway) && (
                           <View style={styles.takeawayBadge}>
@@ -255,20 +350,33 @@ const OrderCard = React.memo(function OrderCard({ item, cardHeight, pulseAnim, g
                       <Text key={idx} style={styles.modifierText}>• {mod.ModifierName}</Text>
                     ))}
 
-                    {i.comboSelections && Array.isArray(i.comboSelections) && i.comboSelections
-                      .filter((group: any) => group.items && group.items.length > 0)
-                      .map((group: any, gIdx: number) => (
-                        <View key={`g-${gIdx}`} style={{ marginTop: 2, paddingLeft: 4 }}>
-                          <Text style={[styles.modifierText, { fontFamily: Fonts.bold, color: Theme.primary }]}>
-                            {group.groupName}:
+                    {getComboChildDishes(i, item.orderId).map((child: ComboChildDish, dIdx: number) => {
+                      const isChildReady = child.status === "READY" || child.status === "SERVED";
+                      return (
+                        <View key={`combo-dish-${dIdx}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2, marginLeft: 8 }}>
+                          <Text
+                            style={[
+                              styles.modifierText,
+                              {
+                                fontFamily: Fonts.bold,
+                                color: isChildReady ? Theme.success : Theme.textSecondary || "#4B5563",
+                                fontSize: 13,
+                                marginLeft: 0,
+                                marginTop: 0,
+                                textDecorationLine: isChildReady ? "line-through" : "none",
+                              },
+                            ]}
+                          >
+                            - {child.name} ({child.qty}x)
                           </Text>
-                          {group.items?.map((opt: any, oIdx: number) => (
-                            <Text key={`o-${oIdx}`} style={[styles.modifierText, { paddingLeft: 6 }]}>
-                              ↳ {opt.name}
-                            </Text>
-                          ))}
+                          {isChildReady && (
+                            <View style={[styles.itemStatusBadge, { backgroundColor: Theme.success, paddingHorizontal: 4, paddingVertical: 1, height: 16 }]}>
+                              <Text style={[styles.itemStatusText, { fontSize: 8 }]}>READY</Text>
+                            </View>
+                          )}
                         </View>
-                      ))}
+                      );
+                    })}
 
                     {getTasteModifierText(i) ? (
                       <Text style={styles.modifierText}>{getTasteModifierText(i)}</Text>
@@ -322,14 +430,15 @@ export default function KDSScreen() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [kdsPrinterIp, setKdsPrinterIp] = useState("");
   const markItemReady = useActiveOrdersStore((s) => s.markItemReady);
- 
+  const markChildDishStatus = useActiveOrdersStore((s) => s.markChildDishStatus);
+
   const pulseAnim = useRef(new Animated.Value(1)).current;
- 
+
   useEffect(() => {
     const store = useActiveOrdersStore.getState();
     store.fetchActiveKitchenOrders();
     store.initializeSocketListeners();
-    
+
     // Fetch KDS Printer IP configuration
     const fetchKdsPrinter = async () => {
       try {
@@ -337,8 +446,9 @@ export default function KDSScreen() {
         const printers = await res.json();
         if (Array.isArray(printers)) {
           const kds = printers.find((p: any) => p.PrinterType === 4);
-          if (kds?.PrinterPath) {
-            setKdsPrinterIp(kds.PrinterPath.trim());
+          const ip = kds?.PrinterPath || kds?.PrinterIP;
+          if (ip) {
+            setKdsPrinterIp(ip.trim());
           }
         }
       } catch (e) {
@@ -346,7 +456,7 @@ export default function KDSScreen() {
       }
     };
     fetchKdsPrinter();
-     
+
     const interval = setInterval(() => setTime(Date.now()), 1000);
     // 🔄 Periodic refresh to ensure KDS never falls out of sync
     const pollInterval = setInterval(() => {
@@ -377,7 +487,7 @@ export default function KDSScreen() {
       const secStr = String(context.section || "").trim().toUpperCase().replace(/[- ]+/g, "_");
       const normSec = secStr.startsWith("SECTION") ? secStr.replace(/SECTION[-_ ]*/i, "SECTION_") : (secStr === "1" ? "SECTION_1" : secStr);
       const tblStr = String(context.tableNo || "").trim();
-      const groupKey = context.orderType === "DINE_IN" 
+      const groupKey = context.orderType === "DINE_IN"
         ? `TABLE_${normSec}_${tblStr}`
         : `TAKEAWAY_${context.takeawayNo}`;
 
@@ -406,12 +516,12 @@ export default function KDSScreen() {
           if (existingIdx > -1) {
             const existing = tableGroups[groupKey].items[existingIdx];
             // 🛡️ SYNC SHIELD: Keep the most informative metadata
-            tableGroups[groupKey].items[existingIdx] = { 
+            tableGroups[groupKey].items[existingIdx] = {
               ...existing,
               ...i,
               note: i.note || existing.note || i.remarks || "",
               isTakeaway: i.isTakeaway ?? existing.isTakeaway,
-              parentOrderId: order.orderId 
+              parentOrderId: order.orderId
             };
           } else {
             tableGroups[groupKey].items.push({ ...i, parentOrderId: order.orderId });
@@ -463,12 +573,12 @@ export default function KDSScreen() {
         const ts = d.getTime();
         return isNaN(ts) ? 0 : (ts > 1577836800000 ? ts : 0);
       };
-      
+
       const itemTs = getSafeTs(order.createdAt);
-      const itemsMaxTs = order.items && order.items.length > 0 
+      const itemsMaxTs = order.items && order.items.length > 0
         ? Math.max(...order.items.map((i: any) => getSafeTs(i.sentAt || order.createdAt)))
         : 0;
-      
+
       const latestSent = itemsMaxTs || itemTs || time;
       const mins = Math.floor(Math.max(0, time - latestSent) / 60000);
       const u = getUrgency(mins);
@@ -502,12 +612,19 @@ export default function KDSScreen() {
 
   const handlePrintOrder = async (order: any) => {
     try {
+      const isQuick = !!(order.context?.isQuickServe || order.context?.isQuick || order.context?.isQuickServeMode || order.isQuickServe);
+      const effectiveTable = order.context?.orderType === "DINE_IN"
+        ? order.context?.tableNo
+        : (order.context?.takeawayNo && String(order.context?.takeawayNo) !== "undefined" ? `TW-${order.context.takeawayNo}` : "Takeaway");
       const orderData = {
         orderId: order.orderId,
         orderNo: order.orderId,
-        tableNo: order.context.orderType === "DINE_IN" ? order.context.tableNo : `TW-${order.context.takeawayNo}`,
+        orderType: order.context?.orderType,
+        takeawayNo: order.context?.takeawayNo,
+        tableNo: effectiveTable,
         deviceNo: "1",
         waiterName: user?.userName || "Staff",
+        isQuickServe: false,
         items: order.items,
         kitchenName: "KDS"
       };
@@ -563,7 +680,13 @@ export default function KDSScreen() {
                   <Text style={styles.modalTitle}>
                     {selectedOrder?.context.orderType === "DINE_IN"
                       ? `Table ${selectedOrder.context.tableNo}`
-                      : `Takeaway #${selectedOrder?.context.takeawayNo || selectedOrder?.orderId.slice(-4)}`}
+                      : (() => {
+                        const tbl = selectedOrder?.context.tableNo || selectedOrder?.context.takeawayNo || "";
+                        const cleanTbl = String(tbl).trim();
+                        const formattedTbl = cleanTbl.toUpperCase().startsWith("TW") ? cleanTbl.toUpperCase() : (cleanTbl ? `TW${cleanTbl}` : "TW");
+                        const shortOrd = selectedOrder?.orderId ? `#${String(selectedOrder.orderId).slice(-4)}` : "";
+                        return `TW - ${formattedTbl} ${shortOrd}`.trim();
+                      })()}
                   </Text>
                   <Text style={styles.modalOrderId}>Order #{selectedOrder?.orderId}</Text>
                 </View>
@@ -576,12 +699,83 @@ export default function KDSScreen() {
               <ScrollView style={styles.modalItemsList} contentContainerStyle={{ paddingBottom: 10 }}>
                 {selectedOrder?.items.map((i: any) => {
                   const isReady = i.status === "READY";
+                  const childDishes = getComboChildDishes(i, selectedOrder.orderId);
+                  const isCombo = childDishes.length > 0;
+                  const itemName = i.name || i.DishName || i.dishName || i.PromotionName || i.Name || i.ProductName || i.Description || "Dish";
+
+                  if (isCombo) {
+                    return (
+                      <View key={i.lineItemId} style={[styles.modalItemRow, { flexDirection: "column", alignItems: "stretch" }, isReady && styles.modalItemReady]}>
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                            <Text style={styles.modalItemQty}>{i.qty}x</Text>
+                            <Text style={[styles.modalItemName, (i.status === "VOIDED" || String(i.note || "").toUpperCase().includes("VOID")) && styles.itemVoided]}>
+                              {itemName}
+                            </Text>
+                            <View style={{ backgroundColor: "#FFEDD5", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                              <Text style={{ fontSize: 9, fontFamily: Fonts.black, color: "#C2410C" }}>COMBO</Text>
+                            </View>
+                          </View>
+                          {isReady && (
+                            <View style={[styles.readyBtn, styles.readyBtnActive]}>
+                              <Ionicons name="checkmark-circle" size={16} color="#FFF" />
+                              <Text style={styles.readyBtnText}>READY</Text>
+                            </View>
+                          )}
+                        </View>
+
+                        {/* Child Dishes List in Modal */}
+                        <View style={{ marginTop: 8, marginLeft: 20, gap: 6 }}>
+                          {childDishes.map((child, idx) => {
+                            const isChildReady = child.status === "READY" || child.status === "SERVED";
+                            return (
+                              <View
+                                key={child.childId || `modal-child-${idx}`}
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  backgroundColor: isChildReady ? "#F0FDF4" : "#F9FAFB",
+                                  paddingVertical: 6,
+                                  paddingHorizontal: 10,
+                                  borderRadius: 8,
+                                  borderWidth: 1,
+                                  borderColor: isChildReady ? "#BBF7D0" : "#E5E7EB",
+                                }}
+                              >
+                                <Text style={{ fontSize: 14, fontFamily: Fonts.bold, color: isChildReady ? "#15803D" : Theme.textPrimary }}>
+                                  • {child.name} ({child.qty}x)
+                                </Text>
+                                <Pressable
+                                  style={[styles.readyBtn, isChildReady && styles.readyBtnActive, { paddingVertical: 4, paddingHorizontal: 8 }]}
+                                  onPress={() => {
+                                    const nextStatus = isChildReady ? "SENT" : "READY";
+                                    markChildDishStatus(selectedOrder.orderId, i.lineItemId, child.childId, nextStatus);
+                                  }}
+                                >
+                                  <Ionicons
+                                    name={isChildReady ? "checkmark-circle" : "restaurant-outline"}
+                                    size={14}
+                                    color="#FFF"
+                                  />
+                                  <Text style={[styles.readyBtnText, { fontSize: 11 }]}>
+                                    {isChildReady ? "READY" : "MARK READY"}
+                                  </Text>
+                                </Pressable>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  }
+
                   return (
                     <View key={i.lineItemId} style={[styles.modalItemRow, isReady && styles.modalItemReady]}>
                       <View style={styles.modalItemInfo}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                           <Text style={styles.modalItemQty}>{i.qty}x</Text>
-                          <Text style={[styles.modalItemName, (i.status === "VOIDED" || String(i.note || "").toUpperCase().includes("VOID")) && styles.itemVoided]}>{i.name}</Text>
+                          <Text style={[styles.modalItemName, (i.status === "VOIDED" || String(i.note || "").toUpperCase().includes("VOID")) && styles.itemVoided]}>{itemName}</Text>
                           {(!!i.isTakeaway || !!i.IsTakeaway || !!i.isTakeAway || !!i.IsTakeAway) && (
                             <View style={styles.takeawayBadge}>
                               <Ionicons name="bag-handle" size={12} color="#FFF" />
@@ -962,7 +1156,11 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: "rgba(0,0,0,0.3)",
   },
   modalContent: {

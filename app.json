@@ -2,11 +2,16 @@
   "expo": {
     "name": "Smart POS",
     "slug": "pos-1",
-    "version": "3.0.0",
+    "version": "5.0.0",
     "orientation": "default",
+    "icon": "./frontend/assets/images/logo_pos.png",
     "android": {
-      "package": "com.unipro.pos",
-      "versionCode": 3
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./frontend/assets/images/logo_pos.png"
+      },
+      "package": "com.unipro.smart_cafe",
+      "versionCode": 5
     },
     "extra": {
     },

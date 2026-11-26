@@ -560,6 +560,7 @@ const CartItemRow = React.memo(
     const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
     const isSC = !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true) && useGeneralSettingsStore.getState().settings.SVCIdentification !== false;
 
+    const currencySymbol = useCompanySettingsStore.getState().settings.currencySymbol || "$";
     const badge = getStatusBadgeInfo(item, isVoided, isSent);
 
     return (
@@ -711,27 +712,49 @@ const CartItemRow = React.memo(
                     style={styles.modifierTextSmall}
                   >
                     • {m.ModifierName}
-                    {m.Price > 0 ? ` (+$${m.Price.toFixed(2)})` : ""}
+                    {m.Price > 0 ? ` (+${currencySymbol}${m.Price.toFixed(2)})` : ""}
                   </Text>
                 ))}
-              {item.isCombo && item.comboSelections && Array.isArray(item.comboSelections) &&
-                item.comboSelections
-                  .filter((group: any) => group.items && group.items.length > 0)
-                  .map((group: any, gIdx: number) => (
-                    <View key={`g-${gIdx}`} style={{ marginTop: 2, paddingLeft: 2 }}>
-                      <Text style={[styles.modifierTextSmall, { fontFamily: Fonts.bold, color: Theme.primary }]}>
-                        {group.groupName}:
-                      </Text>
-                      {(group.items || []).map((opt: any, oIdx: number) => {
-                        const effectiveAdd = (parseFloat(opt.surcharge || 0) + parseFloat(opt.dishPrice || 0));
-                        return (
-                          <Text key={`o-${oIdx}`} style={[styles.modifierTextSmall, { paddingLeft: 6 }]}>
-                            ↳ {opt.name}{effectiveAdd > 0 ? ` (+$${effectiveAdd.toFixed(2)})` : ""}
-                          </Text>
-                        );
-                      })}
-                    </View>
-                  ))}
+              {/* Combo Included Dishes Display */}
+              {item.isCombo && (() => {
+                const sym = useCompanySettingsStore.getState().settings.currencySymbol || "$";
+                const dishItems: string[] = [];
+
+                if (Array.isArray(item.comboSelections) && item.comboSelections.length > 0) {
+                  item.comboSelections.forEach((group: any) => {
+                    const opts = group.items || group.options || [];
+                    if (Array.isArray(opts)) {
+                      opts.forEach((opt: any) => {
+                        const optName = typeof opt === "string" ? opt : (opt.name || opt.DishName || opt.dishName || opt.Name);
+                        if (optName) {
+                          const surcharge = parseFloat(opt.surcharge || 0) + parseFloat(opt.dishPrice || 0);
+                          dishItems.push(`${optName}${surcharge > 0 ? ` (+${sym}${surcharge.toFixed(2)})` : ""}`);
+                        }
+                      });
+                    }
+                  });
+                }
+
+                if (dishItems.length === 0 && (item.Description || item.description || item.note || item.notes)) {
+                  const descText = item.Description || item.description || item.note || item.notes || "";
+                  if (descText && !descText.toLowerCase().includes("combo promotion")) {
+                    const parts = descText.split(/[\+\|•\n,]/).map((s: string) => s.trim().replace(/^[•\-\*]\s*/, "")).filter(Boolean);
+                    if (parts.length > 0) {
+                      dishItems.push(...parts);
+                    }
+                  }
+                }
+
+                if (dishItems.length === 0) return null;
+
+                return (
+                  <View style={{ marginTop: 2, paddingLeft: 2 }}>
+                    <Text style={[styles.modifierTextSmall, { color: "#64748b", fontFamily: Fonts.medium, fontSize: isPhone ? 11 : 12 }]}>
+                      {dishItems.join(" • ")}
+                    </Text>
+                  </View>
+                );
+              })()}
               {item.note || item.notes ? (
                 <Text style={styles.modifierTextSmall}>
                   • Note: {item.note || item.notes}
@@ -872,7 +895,7 @@ const CartItemRow = React.memo(
                         },
                       ]}
                     >
-                      ${((item.price || 0) * item.qty).toFixed(2)}
+                      {currencySymbol}{((item.price || 0) * item.qty).toFixed(2)}
                     </Text>
                     <View
                       style={[
@@ -893,7 +916,7 @@ const CartItemRow = React.memo(
                           const isFixed = item.discountType === 'fixed' || (item.discountType == null && item.discountAmount > 0 && !item.discount);
                           if (isFixed) {
                             const effectiveDisc = Math.min(rawDiscAmt, discountBasis);
-                            return `-$${effectiveDisc.toFixed(2)}`;
+                            return `-${currencySymbol}${effectiveDisc.toFixed(2)}`;
                           } else {
                             return `-${rawDiscAmt}%`;
                           }
@@ -910,7 +933,7 @@ const CartItemRow = React.memo(
                     isPhone && { fontSize: 14, minWidth: 0 },
                   ]}
                 >
-                  ${(() => {
+                  {currencySymbol}{(() => {
                     const isCombo = item.isCombo === true || String(item.isCombo) === "1" || item.isCombo === 1;
                     const discountBasis = isCombo ? (item.basePrice ?? item.price ?? 0) : (item.price ?? 0);
                     const discAmt = Number(item.discountAmount ?? item.discount ?? 0);
@@ -1005,7 +1028,9 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
   const settings = useCompanySettingsStore((state: any) => state.settings);
   const currencySymbol = settings.currencySymbol || "$";
   const gstRate = (settings.gstPercentage || 0) / 100;
-  const scRate = (settings.serviceChargePercentage || 0) / 100;
+  const isTakeawayOrder = orderContext?.orderType === "TAKEAWAY";
+  const dineInScRate = isTakeawayOrder ? 0 : (settings.serviceChargePercentage || 0) / 100;
+  const twScRate = (settings.twServiceChargePercentage || 0) / 100;
 
   const appendOrder = useActiveOrdersStore((state) => state.appendOrder);
   const markItemsSent = useActiveOrdersStore((state) => state.markItemsSent);
@@ -1018,20 +1043,31 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
   // 🟢 OPTIMIZED: Select only the tableData we care about to prevent re-renders on other tables' updates
   const tableData = useTableStatusStore((s: any) => {
     if (!orderContext) return null;
-    if (orderContext.orderType === "TAKEAWAY") {
-      return s.tables.find(
-        (t: any) =>
-          t.section === "TAKEAWAY" && t.tableNo === orderContext.takeawayNo,
-      );
+    const cleanId = String(orderContext.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+    if (cleanId && s.tableMap && s.tableMap[cleanId]) {
+      return s.tableMap[cleanId];
     }
-    return s.tables.find(
-      (t: any) =>
-        t.section === orderContext.section &&
-        t.tableNo === orderContext.tableNo,
-    );
+    const cleanTableNo = String(orderContext.orderType === "TAKEAWAY" ? orderContext.takeawayNo : orderContext.tableNo || "").trim().toLowerCase();
+    const cleanSection = String(orderContext.section || "").trim().toLowerCase();
+    if (cleanTableNo) {
+      if (s.tableMap && s.tableMap[cleanTableNo]) {
+        return s.tableMap[cleanTableNo];
+      }
+      return (s.tables || []).find((t: any) => {
+        const tId = String(t.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+        if (cleanId && tId === cleanId) return true;
+        const tNo = String(t.tableNo ?? "").trim().toLowerCase();
+        const tSec = String(t.section ?? "").trim().toLowerCase();
+        const secMatch = !cleanSection || tSec === cleanSection || tSec.replace(/[-_]/g, "") === cleanSection.replace(/[-_]/g, "");
+        return tNo === cleanTableNo && secMatch;
+      });
+    }
+    return null;
   });
 
   const enableKOT = useGeneralSettingsStore((s: any) => s.settings.enableKOT);
+  const enableKDS = useGeneralSettingsStore((s: any) => s.settings.enableKDS !== false);
+  const enableReceiptPrint = useGeneralSettingsStore((s: any) => s.settings.enableReceiptPrint !== false);
   const enableCheckoutBill = useGeneralSettingsStore((s: any) => s.settings.enableCheckoutBill);
   const enableCheckoutFlow = useGeneralSettingsStore((s: any) => s.settings.enableCheckoutFlow !== undefined ? s.settings.enableCheckoutFlow : true);
   const enableDirectProcessToPay = useGeneralSettingsStore((s: any) => s.settings.enableDirectProcessToPay !== undefined ? s.settings.enableDirectProcessToPay : false);
@@ -1059,9 +1095,25 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
   }, [cart]);
 
   const currentTableStatus = useMemo(() => {
-    if (!tableData) return cart.length > 0 ? "SENT" : "EMPTY";
+    // 1. Check tableData first
+    let s = tableData ? (tableData.status !== undefined ? tableData.status : (tableData as any).Status) : undefined;
 
-    const s = tableData.status !== undefined ? tableData.status : (tableData as any).Status;
+    // 2. Fallback to orderContext.status (passed directly from floor plan on table tap)
+    if (s === undefined && orderContext?.status !== undefined) {
+      s = orderContext.status;
+    }
+
+    // 3. Fallback to global tableMap by tableId
+    if (s === undefined && orderContext?.tableId) {
+      const cleanId = String(orderContext.tableId).replace(/^\{|\}$/g, "").trim().toLowerCase();
+      const directTable = useTableStatusStore.getState().tableMap[cleanId];
+      if (directTable) {
+        s = directTable.status !== undefined ? directTable.status : (directTable as any).Status;
+      }
+    }
+
+    if (s === undefined) return cart.length > 0 ? "SENT" : "EMPTY";
+
     const strVal = String(s ?? "").trim().toUpperCase();
 
     const statusMap: Record<string, string> = {
@@ -1080,7 +1132,7 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
     };
 
     return statusMap[strVal] || (strVal || (cart.length > 0 ? "SENT" : "EMPTY"));
-  }, [tableData, cart.length]);
+  }, [tableData, cart.length, orderContext?.status, orderContext?.tableId]);
 
   // 🟢 OPTIMIZED: Select only the specific active order we care about to prevent re-renders on other orders' updates
   const activeOrder = useActiveOrdersStore((state) => {
@@ -1196,7 +1248,7 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
 
   const takeawayCharges = settings.takeawayCharges || 0;
 
-  const { grossTotal, totalDiscount, scEligibleSubtotal, takeawayChargeAmt, takeawayQty, hasMixedTWCharges, singleTWRate } = useMemo(() => {
+  const { grossTotal, totalDiscount, scEligibleSubtotal, twScEligibleSubtotal, takeawayChargeAmt, takeawayQty, hasMixedTWCharges, singleTWRate } = useMemo(() => {
     let firstRate: number | null = null;
     let mixed = false;
 
@@ -1221,7 +1273,7 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
         }
 
         const itemSubtotal = baseTotal - itemDiscount;
-        const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
+        const isTakeawayItem = isTakeawayOrder || Boolean(item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway || String(item.isTakeaway) === "1" || String(item.IsTakeaway) === "1" || String(item.isTakeAway) === "1" || String(item.IsTakeAway) === "1");
         const isSC = !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true);
         
         let itemTWCharge = 0;
@@ -1241,11 +1293,12 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
           grossTotal: acc.grossTotal + baseTotal,
           totalDiscount: acc.totalDiscount + itemDiscount,
           scEligibleSubtotal: acc.scEligibleSubtotal + (isSC ? itemSubtotal : 0),
+          twScEligibleSubtotal: acc.twScEligibleSubtotal + (isTakeawayItem ? itemSubtotal : 0),
           takeawayChargeAmt: acc.takeawayChargeAmt + itemTWCharge,
           takeawayQty: acc.takeawayQty + (isTakeawayItem ? item.qty : 0),
         };
       },
-      { grossTotal: 0, totalDiscount: 0, scEligibleSubtotal: 0, takeawayChargeAmt: 0, takeawayQty: 0 },
+      { grossTotal: 0, totalDiscount: 0, scEligibleSubtotal: 0, twScEligibleSubtotal: 0, takeawayChargeAmt: 0, takeawayQty: 0 },
     );
 
     return {
@@ -1253,17 +1306,19 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
       hasMixedTWCharges: mixed,
       singleTWRate: firstRate !== null ? firstRate : takeawayCharges
     };
-  }, [displayItems, takeawayCharges]);
+  }, [displayItems, takeawayCharges, isTakeawayOrder]);
 
   const subtotal = grossTotal - totalDiscount;
-  const serviceChargeAmt = scEligibleSubtotal * scRate;
+  const dineInServiceChargeAmt = scEligibleSubtotal * dineInScRate;
+  const twServiceChargeAmt = twScEligibleSubtotal * twScRate;
+  const serviceChargeAmt = dineInServiceChargeAmt + twServiceChargeAmt;
   const allItemsHaveSC = useMemo(() => {
     const activeItems = displayItems.filter((i: any) => i.status !== "VOIDED" && i.statusCode !== 0);
     return activeItems.length > 0 && activeItems.every((item: any) => {
-      const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
+      const isTakeawayItem = isTakeawayOrder || Boolean(item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway);
       return !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true);
     });
-  }, [displayItems]);
+  }, [displayItems, isTakeawayOrder]);
   const taxableAmt = subtotal + serviceChargeAmt + takeawayChargeAmt;
   const taxAmountRaw = taxableAmt * gstRate;
   // ✅ FIX: Round GST for display so it matches the payable total
@@ -1454,8 +1509,11 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
 
       if (enableCheckoutFlow !== false) {
         // 🚀 INSTANT REDIRECT: Go back to Floor Plan immediately for hyper-speed UX
+        // 🐛 FIX: Capture section BEFORE clearing context so we navigate to correct tab
+        const checkoutCtx = useOrderContextStore.getState().currentOrder;
+        const checkoutTargetSection = checkoutCtx?.section || (checkoutCtx?.orderType === "TAKEAWAY" ? "TAKEAWAY" : "SECTION_1");
         useOrderContextStore.getState().clearOrderContext();
-        router.replace("/(tabs)/category");
+        router.replace({ pathname: "/(tabs)/category", params: { section: checkoutTargetSection } });
 
         // Fire API call and sync in background
         (async () => {
@@ -1564,26 +1622,30 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
     const currentOrderId = targetOrderId || "NEW";
     const currentItems = [...unsentItems];
 
-    // 1. Alert KDS immediately (No waiting)
-    socket.emit("new_order", {
-      orderId: currentOrderId,
-      context: orderContext,
-      items: currentItems.map((i) => ({ ...i, status: "SENT" })),
-      createdAt: Date.now(),
-    });
+    // 1. Alert KDS immediately (if KDS is enabled in settings)
+    if (enableKDS !== false) {
+      socket.emit("new_order", {
+        orderId: currentOrderId,
+        context: orderContext,
+        items: currentItems.map((i) => ({ ...i, status: "SENT" })),
+        createdAt: Date.now(),
+      });
+    }
 
-    // 2. Start Printers immediately (No waiting)
-    (async () => {
-      const isAdditional = cart.some((i: any) => isItemSent(i));
-      await UniversalPrinter.routeAndPrintOrderKOT(
-        currentOrderId,
-        orderContext,
-        currentItems,
-        isAdditional,
-        user?.userName || "Staff",
-        true // skipDuplicateGuard: cashier manual send is always authoritative
-      );
-    })();
+    // 2. Start Printers immediately (if KOT is enabled in settings)
+    if (enableKOT !== false) {
+      (async () => {
+        const isAdditional = cart.some((i: any) => isItemSent(i));
+        await UniversalPrinter.routeAndPrintOrderKOT(
+          currentOrderId,
+          orderContext,
+          currentItems,
+          isAdditional,
+          user?.userName || "Staff",
+          true // skipDuplicateGuard: cashier manual send is always authoritative
+        );
+      })();
+    }
 
     const shouldSkipRedirect = skipRedirect || enableDirectPaymentToProcess;
 
@@ -1852,14 +1914,25 @@ export default React.memo(function CartSidebar({ width = 400 }: CartSidebarProps
                   </Text>
                 </View>
               )}
-              {serviceChargeAmt > 0 && (
+              {dineInServiceChargeAmt > 0 && (
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>
-                    {allItemsHaveSC ? "Service Charge" : "Item SVC"} ({settings.serviceChargePercentage}%)
+                    {allItemsHaveSC ? "Service Charge" : "Item SVC"} ({settings.serviceChargePercentage || 0}%)
                   </Text>
                   <Text style={styles.summaryValue}>
                     {currencySymbol}
-                    {serviceChargeAmt.toFixed(2)}
+                    {dineInServiceChargeAmt.toFixed(2)}
+                  </Text>
+                </View>
+              )}
+              {twServiceChargeAmt > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>
+                    TW Service Charge ({settings.twServiceChargePercentage || 0}%)
+                  </Text>
+                  <Text style={styles.summaryValue}>
+                    {currencySymbol}
+                    {twServiceChargeAmt.toFixed(2)}
                   </Text>
                 </View>
               )}

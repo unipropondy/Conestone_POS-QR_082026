@@ -25,31 +25,162 @@ import { useToast } from '../components/Toast';
 import { API_URL } from '@/constants/Config';
 import { useCompanySettingsStore } from '../stores/companySettingsStore';
 import { useAuthStore } from '../stores/authStore';
+import AuditLogModal from '../components/AuditLogModal';
+import { KioskPrinterSettingsScreen } from '../src/Kiosk/components/KioskPrinterSettingsScreen';
 
 export default function CompanySettingsScreen() {
   const { settings, loading, fetchSettings, updateSettings } = useCompanySettingsStore();
   const { user } = useAuthStore();
   const [userId, setUserId] = useState('1');
   const [saving, setSaving] = useState(false);
+  const [showAuditModal, setShowAuditModal] = useState(false);
+
   const [kitchenPrinters, setKitchenPrinters] = useState<any[]>([]);
   const [cashierIp, setCashierIp] = useState('');
   const [takeawayIp, setTakeawayIp] = useState('');
   const [kdsIp, setKdsIp] = useState('');
+  const [kioskReceiptIp, setKioskReceiptIp] = useState('');
   const [loadingKitchens, setLoadingKitchens] = useState(false);
   const [showAddPrinterModal, setShowAddPrinterModal] = useState(false);
   const [newPrinterName, setNewPrinterName] = useState('');
   const [newPrinterIP, setNewPrinterIP] = useState('');
+
+  // Bluetooth scanner state
+  const [btModalVisible, setBtModalVisible] = useState(false);
+  const [btDevices, setBtDevices] = useState<{ deviceName: string; macAddress: string }[]>([]);
+  const [scanningBt, setScanningBt] = useState(false);
+  const [activeBtTarget, setActiveBtTarget] = useState<string | number | null>(null);
+
   const [showPinModal, setShowPinModal] = useState(false);
   const [pin, setPin] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [showKioskPrinterModal, setShowKioskPrinterModal] = useState(false);
   
   const [password, setPassword] = useState("");
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const passwordInputRef = React.useRef<TextInput>(null);
+  const pinInputRef = React.useRef<TextInput>(null);
+
+  useEffect(() => {
+    if (!isUnlocked) {
+      const t = setTimeout(() => passwordInputRef.current?.focus(), 120);
+      return () => clearTimeout(t);
+    }
+  }, [isUnlocked]);
+
+  useEffect(() => {
+    if (showPinModal) {
+      const t = setTimeout(() => pinInputRef.current?.focus(), 120);
+      return () => clearTimeout(t);
+    }
+  }, [showPinModal]);
+
+  // USB printer scanner state
+  const [usbModalVisible, setUsbModalVisible] = useState(false);
+  const [usbDevices, setUsbDevices] = useState<{ name: string; port: string; status: string }[]>([]);
+  const [scanningUsb, setScanningUsb] = useState(false);
+  const [activeUsbTarget, setActiveUsbTarget] = useState<string | number | null>(null);
+
+  const scanUsbDevices = async (target: string | number) => {
+    setActiveUsbTarget(target);
+    setUsbModalVisible(true);
+    setScanningUsb(true);
+    setUsbDevices([]);
+    try {
+      const UniversalPrinter = require('../components/UniversalPrinter').default;
+      const printers = await UniversalPrinter.detectUsbPrinters();
+      if (Array.isArray(printers) && printers.length > 0) {
+        setUsbDevices(printers);
+      } else {
+        setUsbDevices([
+          { name: "TD80 Printer", port: "USB003", status: "Normal" },
+          { name: "POS80", port: "POS80-Port", status: "Normal" }
+        ]);
+      }
+    } catch (err: any) {
+      console.warn("Error scanning USB printers:", err);
+      setUsbDevices([
+        { name: "TD80 Printer", port: "USB003", status: "Normal" }
+      ]);
+    } finally {
+      setScanningUsb(false);
+    }
+  };
+
+  const selectUsbDevice = (printerName: string) => {
+    if (activeUsbTarget === "cashier") {
+      setCashierIp(printerName);
+      updateSettings({ printerIp: printerName });
+    } else if (activeUsbTarget === "takeaway") {
+      setTakeawayIp(printerName);
+    } else if (activeUsbTarget === "kds") {
+      setKdsIp(printerName);
+    } else if (activeUsbTarget === "kiosk") {
+      setKioskReceiptIp(printerName);
+    } else if (activeUsbTarget === "newPrinter") {
+      setNewPrinterIP(printerName);
+    } else if (typeof activeUsbTarget === "number") {
+      const updated = [...kitchenPrinters];
+      updated[activeUsbTarget].PrinterPath = printerName;
+      setKitchenPrinters(updated);
+    }
+    setUsbModalVisible(false);
+  };
+
+  const scanBluetoothDevices = async (target: string | number) => {
+    setActiveBtTarget(target);
+    setBtModalVisible(true);
+    setScanningBt(true);
+    setBtDevices([]);
+    try {
+      if (Platform.OS === "android") {
+        const ThermalPrinter = require("react-native-thermal-printer").default;
+        const list = await ThermalPrinter.getBluetoothDeviceList();
+        if (Array.isArray(list)) {
+          setBtDevices(list);
+        }
+      } else {
+        Alert.alert(
+          "Bluetooth Scanner",
+          "Bluetooth device scanning is active on Android POS devices. Connect your bluetooth printer in tablet settings to list it here."
+        );
+      }
+    } catch (err: any) {
+      console.warn("Error scanning Bluetooth devices:", err);
+      Alert.alert(
+        "Bluetooth Scan Failed",
+        err?.message || "Could not retrieve paired Bluetooth devices. Ensure Bluetooth is ON."
+      );
+    } finally {
+      setScanningBt(false);
+    }
+  };
+
+  const selectBluetoothDevice = (macAddress: string) => {
+    if (activeBtTarget === "cashier") {
+      setCashierIp(macAddress);
+      updateSettings({ printerIp: macAddress });
+    } else if (activeBtTarget === "takeaway") {
+      setTakeawayIp(macAddress);
+    } else if (activeBtTarget === "kds") {
+      setKdsIp(macAddress);
+    } else if (activeBtTarget === "kiosk") {
+      setKioskReceiptIp(macAddress);
+    } else if (activeBtTarget === "newPrinter") {
+      setNewPrinterIP(macAddress);
+    } else if (typeof activeBtTarget === "number") {
+      const updated = [...kitchenPrinters];
+      updated[activeBtTarget].PrinterPath = macAddress;
+      setKitchenPrinters(updated);
+    }
+    setBtModalVisible(false);
+  };
 
   const [localTakeawayCharges, setLocalTakeawayCharges] = useState<string>('');
   const [localGstPercentage, setLocalGstPercentage] = useState<string>('');
   const [localServiceChargePercentage, setLocalServiceChargePercentage] = useState<string>('');
+  const [localTWServiceChargePercentage, setLocalTWServiceChargePercentage] = useState<string>('');
   const [hasInitializedLocal, setHasInitializedLocal] = useState(false);
 
   const router = useRouter();
@@ -95,6 +226,7 @@ export default function CompanySettingsScreen() {
       setLocalTakeawayCharges(String(settings.takeawayCharges ?? 0));
       setLocalGstPercentage(String(settings.gstPercentage ?? 0));
       setLocalServiceChargePercentage(String(settings.serviceChargePercentage ?? 0));
+      setLocalTWServiceChargePercentage(String(settings.twServiceChargePercentage ?? 0));
       setHasInitializedLocal(true);
     }
   }, [settings, hasInitializedLocal]);
@@ -121,6 +253,12 @@ export default function CompanySettingsScreen() {
         const kds = data.find(p => p.PrinterType === 4);
         if (kds) {
           setKdsIp(kds.PrinterPath || '');
+        }
+
+        // Find Kiosk Receipt printer (PrinterType = 5)
+        const kiosk = data.find(p => p.PrinterType === 5);
+        if (kiosk) {
+          setKioskReceiptIp(kiosk.PrinterPath || '');
         }
 
         // Filter and Deduplicate Kitchen printers (PrinterType = 2)
@@ -212,7 +350,13 @@ export default function CompanySettingsScreen() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const success = await BillPDFGenerator.saveSettings(settings, "1");
+      const savePayload = {
+        ...settings,
+        userName: user?.userName || user?.fullName || '',
+        userId: user?.userId || '',
+        userRole: user?.roleName || user?.role || ''
+      };
+      const success = await BillPDFGenerator.saveSettings(savePayload, "1");
       
       // Build payload for all printers in PrintMaster
       const printersPayload = [
@@ -233,6 +377,12 @@ export default function CompanySettingsScreen() {
           ip: kdsIp,
           type: 4,
           name: 'KDS Printer'
+        },
+        {
+          id: 10,
+          ip: kioskReceiptIp,
+          type: 5,
+          name: 'Kiosk Receipt Printer'
         },
         ...kitchenPrinters.map(kp => ({
           id: kp.KitchenTypeValue,
@@ -356,6 +506,7 @@ export default function CompanySettingsScreen() {
             Enter admin password to access Shop Settings
           </Text>
           <TextInput
+            ref={passwordInputRef}
             style={styles.passwordInput}
             placeholder="Enter Password"
             placeholderTextColor="#A0AEC0"
@@ -412,18 +563,32 @@ export default function CompanySettingsScreen() {
           <Ionicons name="arrow-back" size={24} color={Theme.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Shop Settings</Text>
-        <TouchableOpacity 
-          style={[styles.saveButton, saving && styles.saveButtonDisabled]} 
-          onPress={handleSave}
-          disabled={saving}
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <Text style={styles.saveButtonText}>Save</Text>
-          )}
-        </TouchableOpacity>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <TouchableOpacity 
+            style={[styles.saveButton, { backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 38, paddingHorizontal: 16 }]} 
+            onPress={() => setShowAuditModal(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="receipt-outline" size={16} color={Theme.textPrimary} />
+            <Text style={[styles.saveButtonText, { color: Theme.textPrimary }]}>Audit Log</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.saveButton, { height: 38, justifyContent: 'center', paddingHorizontal: 22 }, saving && styles.saveButtonDisabled]} 
+            onPress={handleSave}
+            disabled={saving}
+            activeOpacity={0.8}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text style={styles.saveButtonText}>Save</Text>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
+
 
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -587,13 +752,50 @@ export default function CompanySettingsScreen() {
                   style={styles.input}
                   value={settings.email}
                   onChangeText={(val) => { updateSettings({ email: val }); }}
+                  placeholder="Enter shop email"
+                  placeholderTextColor={Theme.textMuted}
                   keyboardType="email-address"
                 />
               </View>
             </View>
 
+            <View style={styles.row}>
+              <View style={[styles.inputGroup, { flex: 1, marginRight: 10 }]}>
+                <Text style={styles.inputLabel}>Report Email</Text>
+                <TextInput 
+                  style={styles.input}
+                  value={settings.reportEmail || ''}
+                  onChangeText={(val) => { updateSettings({ reportEmail: val }); }}
+                  placeholder="e.g. reports@company.com"
+                  placeholderTextColor={Theme.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              </View>
+              <View style={{ flex: 1 }} />
+            </View>
+
             <View style={{ marginTop: 20 }}>
-              <Text style={styles.inputLabel}>Cashier / Receipt Printer IP</Text>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={[styles.inputLabel, { marginBottom: 0 }]}>Cashier / Receipt Printer (USB / IP / BT)</Text>
+                  <TouchableOpacity
+                    style={styles.smallBtBtn}
+                    onPress={() => scanBluetoothDevices("cashier")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="bluetooth" size={14} color="#fff" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.smallBtBtn, { backgroundColor: '#10B981', paddingHorizontal: 6, width: 'auto' }]}
+                    onPress={() => scanUsbDevices("cashier")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="hardware-chip" size={13} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold', marginLeft: 3 }}>USB</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
               <TextInput 
                 style={styles.input}
                 value={cashierIp}
@@ -601,9 +803,9 @@ export default function CompanySettingsScreen() {
                   setCashierIp(val);
                   updateSettings({ printerIp: val });
                 }}
-                placeholder="e.g. 192.168.1.100"
+                placeholder="e.g. TD80 Printer, 192.168.1.100, or BT MAC"
                 placeholderTextColor={Theme.textMuted}
-                keyboardType="numeric"
+                autoCapitalize="characters"
               />
               <Text style={[styles.note, { textAlign: 'left', marginTop: 5 }]}>
                 Used for printing Payment Receipts and Checkout Bills at the cashier counter.
@@ -611,14 +813,33 @@ export default function CompanySettingsScreen() {
             </View>
 
             <View style={{ marginTop: 15 }}>
-              <Text style={styles.inputLabel}>TakeAway Printer IP</Text>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={[styles.inputLabel, { marginBottom: 0 }]}>TakeAway Printer (USB / IP / BT)</Text>
+                  <TouchableOpacity
+                    style={styles.smallBtBtn}
+                    onPress={() => scanBluetoothDevices("takeaway")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="bluetooth" size={14} color="#fff" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.smallBtBtn, { backgroundColor: '#10B981', paddingHorizontal: 6, width: 'auto' }]}
+                    onPress={() => scanUsbDevices("takeaway")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="hardware-chip" size={13} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold', marginLeft: 3 }}>USB</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
               <TextInput 
                 style={styles.input}
                 value={takeawayIp}
                 onChangeText={setTakeawayIp}
-                placeholder="e.g. 192.168.1.102"
+                placeholder="e.g. TD80 Printer, 192.168.1.102, or BT MAC"
                 placeholderTextColor={Theme.textMuted}
-                keyboardType="numeric"
+                autoCapitalize="characters"
               />
               <Text style={[styles.note, { textAlign: 'left', marginTop: 5 }]}>
                 Used for printing Takeaway receipts and dockets.
@@ -626,17 +847,86 @@ export default function CompanySettingsScreen() {
             </View>
 
             <View style={{ marginTop: 15 }}>
-              <Text style={styles.inputLabel}>KDS Printer IP</Text>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={[styles.inputLabel, { marginBottom: 0 }]}>KDS Printer (USB / IP / BT)</Text>
+                  <TouchableOpacity
+                    style={styles.smallBtBtn}
+                    onPress={() => scanBluetoothDevices("kds")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="bluetooth" size={14} color="#fff" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.smallBtBtn, { backgroundColor: '#10B981', paddingHorizontal: 6, width: 'auto' }]}
+                    onPress={() => scanUsbDevices("kds")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="hardware-chip" size={13} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold', marginLeft: 3 }}>USB</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
               <TextInput 
                 style={styles.input}
                 value={kdsIp}
                 onChangeText={setKdsIp}
-                placeholder="e.g. 192.168.1.105"
+                placeholder="e.g. TD80 Printer, 192.168.1.105, or BT MAC"
                 placeholderTextColor={Theme.textMuted}
-                keyboardType="numeric"
+                autoCapitalize="characters"
               />
               <Text style={[styles.note, { textAlign: 'left', marginTop: 5 }]}>
                 Used exclusively for printing KDS orders.
+              </Text>
+            </View>
+
+            <View style={{ marginTop: 15 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={[styles.inputLabel, { marginBottom: 0 }]}>Kiosk Receipt Printer (USB / IP / BT)</Text>
+                  <TouchableOpacity
+                    style={styles.smallBtBtn}
+                    onPress={() => scanBluetoothDevices("kiosk")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="bluetooth" size={14} color="#fff" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.smallBtBtn, { backgroundColor: '#10B981', paddingHorizontal: 6, width: 'auto' }]}
+                    onPress={() => scanUsbDevices("kiosk")}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="hardware-chip" size={13} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold', marginLeft: 3 }}>USB</Text>
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: '#6366F1',
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 6,
+                    gap: 4,
+                  }}
+                  onPress={() => setShowKioskPrinterModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="options-outline" size={14} color="#fff" />
+                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Kiosk PrintMaster</Text>
+                </TouchableOpacity>
+              </View>
+              <TextInput 
+                style={styles.input}
+                value={kioskReceiptIp}
+                onChangeText={setKioskReceiptIp}
+                placeholder="e.g. TD80 Printer, 192.168.1.106, or BT MAC"
+                placeholderTextColor={Theme.textMuted}
+                autoCapitalize="characters"
+              />
+              <Text style={[styles.note, { textAlign: 'left', marginTop: 5 }]}>
+                Used for printing customer receipts at self-ordering kiosk terminals.
               </Text>
             </View>
           </View>
@@ -690,6 +980,24 @@ export default function CompanySettingsScreen() {
                 />
               </View>
               <View style={[styles.inputGroup, { flex: 1 }]}>
+                <Text style={styles.inputLabel}>TW Service Charge (%)</Text>
+                <TextInput 
+                  style={styles.input}
+                  value={localTWServiceChargePercentage}
+                  onChangeText={(val) => {
+                    setLocalTWServiceChargePercentage(val);
+                    const parsed = parseFloat(val);
+                    updateSettings({ twServiceChargePercentage: isNaN(parsed) ? 0 : parsed });
+                  }}
+                  placeholder="5.0"
+                  placeholderTextColor={Theme.textMuted}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <View style={styles.row}>
+              <View style={[styles.inputGroup, { flex: 1 }]}>
                 <Text style={styles.inputLabel}>Takeaway Charge</Text>
                 <TextInput 
                   style={styles.input}
@@ -742,7 +1050,16 @@ export default function CompanySettingsScreen() {
               kitchenPrinters.map((printer, index) => (
                 <View key={printer.KitchenTypeValue} style={styles.inputGroup}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <Text style={styles.inputLabel}>{printer.KitchenTypeName} Printer IP</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text style={styles.inputLabel}>{printer.KitchenTypeName} Printer IP / BT</Text>
+                      <TouchableOpacity
+                        style={styles.smallBtBtn}
+                        onPress={() => scanBluetoothDevices(index)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="bluetooth" size={14} color="#fff" />
+                      </TouchableOpacity>
+                    </View>
                     
                     <TouchableOpacity
                       onPress={() => {
@@ -766,9 +1083,9 @@ export default function CompanySettingsScreen() {
                       updated[index].PrinterPath = val;
                       setKitchenPrinters(updated);
                     }}
-                    placeholder="e.g. 192.168.1.101"
+                    placeholder="e.g. 192.168.1.101 or Bluetooth MAC"
                     placeholderTextColor={Theme.textMuted}
-                    keyboardType="numeric"
+                    autoCapitalize="characters"
                     editable={printer.IsEnabled === undefined || printer.IsEnabled === 1 || printer.IsEnabled === true}
                   />
                 </View>
@@ -833,7 +1150,12 @@ export default function CompanySettingsScreen() {
       </Modal>
 
       {/* Admin PIN Modal */}
-      <Modal visible={showPinModal} transparent animationType="fade">
+      <Modal
+        visible={showPinModal}
+        transparent
+        animationType="fade"
+        onShow={() => setTimeout(() => pinInputRef.current?.focus(), 80)}
+      >
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { maxWidth: 320 }]}>
             <Ionicons name="lock-closed" size={40} color={Theme.primary} style={{ alignSelf: 'center', marginBottom: 15 }} />
@@ -841,6 +1163,7 @@ export default function CompanySettingsScreen() {
             <Text style={[styles.note, { marginBottom: 20 }]}>Enter admin password to delete this kitchen routing.</Text>
             
             <TextInput 
+              ref={pinInputRef}
               style={[styles.input, { textAlign: 'center', fontSize: 24, letterSpacing: 5 }]}
               value={pin}
               onChangeText={setPin}
@@ -866,6 +1189,218 @@ export default function CompanySettingsScreen() {
             </View>
           </View>
         </View>
+      </Modal>
+
+      {/* ── Bluetooth Device Selector Modal ── */}
+      <Modal visible={btModalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxWidth: 460 }]}>
+            {/* Modal Header */}
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: Theme.primary + "20", alignItems: "center", justifyContent: "center" }}>
+                  <Ionicons name="bluetooth" size={20} color={Theme.primary} />
+                </View>
+                <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Select Bluetooth Printer</Text>
+              </View>
+              <TouchableOpacity onPress={() => setBtModalVisible(false)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={22} color={Theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Modal Body */}
+            {scanningBt ? (
+              <View style={{ padding: 32, alignItems: "center", gap: 12 }}>
+                <ActivityIndicator size="large" color={Theme.primary} />
+                <Text style={{ fontFamily: Fonts.medium, color: Theme.textSecondary, fontSize: 13 }}>
+                  Scanning paired Bluetooth devices...
+                </Text>
+              </View>
+            ) : btDevices.length > 0 ? (
+              <ScrollView style={{ maxHeight: 280, marginVertical: 4 }} showsVerticalScrollIndicator={false}>
+                {btDevices.map((dev, idx) => (
+                  <TouchableOpacity
+                    key={idx}
+                    style={styles.btItemRow}
+                    onPress={() => selectBluetoothDevice(dev.macAddress)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.btIconCircle}>
+                      <Ionicons name="print-outline" size={18} color={Theme.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.btDeviceName}>{dev.deviceName || "Thermal Printer"}</Text>
+                      <Text style={styles.btMacAddress}>{dev.macAddress}</Text>
+                    </View>
+                    <View style={styles.btSelectBadge}>
+                      <Text style={styles.btSelectBadgeText}>Select</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            ) : (
+              <View style={{ paddingVertical: 18, alignItems: "center" }}>
+                <Ionicons name="alert-circle-outline" size={40} color={Theme.warning} />
+                <Text style={{ fontFamily: Fonts.bold, color: Theme.textPrimary, marginTop: 10, fontSize: 15 }}>
+                  No Paired Bluetooth Printers Found
+                </Text>
+                <Text style={{ fontFamily: Fonts.medium, color: Theme.textSecondary, fontSize: 12, marginTop: 6, textAlign: "center", lineHeight: 18, paddingHorizontal: 10 }}>
+                  Ensure your thermal printer is turned ON and paired in your Android tablet's Bluetooth settings (PIN: 0000 or 1234).
+                </Text>
+              </View>
+            )}
+
+            {/* Modal Actions */}
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.cancelBtn]}
+                onPress={() => setBtModalVisible(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.confirmBtn]}
+                onPress={() => activeBtTarget !== null && scanBluetoothDevices(activeBtTarget)}
+              >
+                <Text style={styles.confirmBtnText}>Rescan</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Settings Change Audit Log Modal */}
+      <AuditLogModal
+        visible={showAuditModal}
+        onClose={() => setShowAuditModal(false)}
+      />
+
+      {/* Kiosk PrintMaster Dedicated Hardware Configuration Modal */}
+      <Modal
+        visible={showKioskPrinterModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowKioskPrinterModal(false)}
+      >
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderBottomWidth: 1,
+              borderBottomColor: '#E2E8F0',
+              backgroundColor: '#fff',
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="hardware-chip" size={20} color="#6366F1" />
+              <Text style={{ fontSize: 16, fontWeight: '700', color: '#1E293B' }}>
+                Kiosk Ticket Printer Setup
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setShowKioskPrinterModal(false)}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                backgroundColor: '#F1F5F9',
+                borderRadius: 8,
+              }}
+            >
+              <Text style={{ fontWeight: '700', color: '#475569' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+          <KioskPrinterSettingsScreen
+            printerContext="KIOSK"
+            onClose={() => setShowKioskPrinterModal(false)}
+            onConfigSaved={() => {
+              const { kioskPrinterConfigManager } = require('../src/services/printer/PrinterConfig');
+              const cfg = kioskPrinterConfigManager.getConfig();
+              if (cfg.type === 'USB' && cfg.usbDeviceName) {
+                setKioskReceiptIp(cfg.usbDeviceName);
+              } else if (cfg.type === 'LAN' && cfg.lanIp) {
+                setKioskReceiptIp(cfg.lanIp);
+              }
+            }}
+          />
+        </SafeAreaView>
+      </Modal>
+
+      {/* USB Printer Scanner Modal */}
+      <Modal
+        visible={usbModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setUsbModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setUsbModalVisible(false)}
+        >
+          <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
+            <Text style={styles.modalTitle}>🔌 USB Receipt Printers</Text>
+            {scanningUsb ? (
+              <View style={{ padding: 20, alignItems: "center" }}>
+                <ActivityIndicator size="large" color={Theme.primary} />
+                <Text style={{ marginTop: 10, color: Theme.textSecondary }}>
+                  Detecting connected USB printers...
+                </Text>
+              </View>
+            ) : usbDevices.length === 0 ? (
+              <View style={{ padding: 20, alignItems: "center" }}>
+                <Text style={{ color: Theme.textSecondary, textAlign: "center", marginBottom: 15 }}>
+                  No USB printers detected automatically. Tap below to select TD80 Printer.
+                </Text>
+                <TouchableOpacity
+                  style={[styles.modalBtn, styles.confirmBtn, { width: 160 }]}
+                  onPress={() => selectUsbDevice("TD80 Printer")}
+                >
+                  <Text style={styles.confirmBtnText}>Select TD80 Printer</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <ScrollView style={{ maxHeight: 250, marginVertical: 10 }}>
+                {usbDevices.map((item, idx) => (
+                  <TouchableOpacity
+                    key={idx}
+                    style={{
+                      padding: 12,
+                      borderBottomWidth: 1,
+                      borderBottomColor: Theme.border,
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                    onPress={() => selectUsbDevice(item.name)}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontWeight: "bold", fontSize: 15, color: Theme.textPrimary }}>
+                        {item.name}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: Theme.textSecondary }}>
+                        Port: {item.port || 'USB'} | Status: {item.status || 'Normal'}
+                      </Text>
+                    </View>
+                    <Ionicons name="checkmark-circle-outline" size={22} color={Theme.primary} />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            <View style={[styles.modalActions, { marginTop: 15 }]}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.cancelBtn]}
+                onPress={() => setUsbModalVisible(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
       </Modal>
     </SafeAreaView>
   );
@@ -1185,5 +1720,56 @@ const styles = StyleSheet.create({
   confirmBtnText: {
     color: '#fff',
     fontFamily: Fonts.bold,
+  },
+  smallBtBtn: {
+    backgroundColor: Theme.primary,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    justifyContent: "center",
+    alignItems: "center",
+    elevation: 2,
+  },
+  btItemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: Theme.bgNav,
+    borderRadius: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: Theme.border,
+    gap: 12,
+  },
+  btIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Theme.primary + "15",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btDeviceName: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: Theme.textPrimary,
+  },
+  btMacAddress: {
+    fontFamily: Fonts.medium,
+    fontSize: 11,
+    color: Theme.textMuted,
+    marginTop: 2,
+  },
+  btSelectBadge: {
+    backgroundColor: Theme.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  btSelectBadgeText: {
+    color: "#fff",
+    fontFamily: Fonts.bold,
+    fontSize: 12,
   },
 });

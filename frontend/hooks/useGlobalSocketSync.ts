@@ -16,6 +16,52 @@ import { useTerminalPaymentStore } from "../stores/terminalPaymentStore";
  * Handles real-time synchronization for the entire app.
  * This should be used at the Root Layout level to ensure consistency across all screens.
  */
+const notifiedKioskOrders = new Set<string>();
+
+function handleKioskOrderNotification(payload: any) {
+  const orderId = payload?.orderId;
+  if (!orderId) return;
+  const cleanId = String(orderId).replace(/^#/, "").trim();
+  if (notifiedKioskOrders.has(cleanId)) return; // Prevent duplicate alerts
+  notifiedKioskOrders.add(cleanId);
+  setTimeout(() => notifiedKioskOrders.delete(cleanId), 10 * 60 * 1000);
+
+  const isTent =
+    payload?.isTentNumber ||
+    payload?.context?.isTentNumber ||
+    !!payload?.tentNumber ||
+    !!payload?.context?.tentNumber;
+  const isSelf = payload?.isSelfCollect || payload?.context?.isSelfCollect;
+  const tentNo =
+    payload?.tentNumber ||
+    payload?.context?.tentNumber ||
+    payload?.tableNo ||
+    payload?.context?.tableNo;
+
+  let detailLabel = "";
+  if (isTent && tentNo) {
+    detailLabel = `Tent #${tentNo}`;
+  } else if (isSelf) {
+    detailLabel = "Self Collect";
+  } else if (payload?.context?.tableNo || payload?.tableNo) {
+    detailLabel = `Table ${payload?.context?.tableNo || payload?.tableNo}`;
+  } else {
+    detailLabel = "Dine In";
+  }
+
+  const payMode = payload?.paymentMethod ? ` • ${payload.paymentMethod}` : "";
+  const totalStr = payload?.totalAmount ? ` • $${Number(payload.totalAmount).toFixed(2)}` : "";
+
+  useNotificationStore.getState().addNotification({
+    title: "🖥️ New KIOSK Order",
+    message: `Order #${cleanId} (${detailLabel}${payMode}${totalStr})`,
+    type: "KIOSK_ORDER",
+    orderId: cleanId,
+    tableNo: tentNo,
+    section: payload?.context?.section,
+  });
+}
+
 export function useGlobalSocketSync() {
   const { appendOrder, closeActiveOrder, markItemReady, markItemServed, markItemsSent, voidOrderItem } = useActiveOrdersStore.getState();
   const { fetchCartFromDB } = useCartStore.getState();
@@ -92,17 +138,28 @@ export function useGlobalSocketSync() {
 
     const handleConnectError = (error: any) => {
       if (__DEV__) {
-        console.error("🔌 [Socket-Global] CONNECTION ERROR:", error);
+        console.warn("🔌 [Socket-Global] CONNECTION ERROR:", error?.message || error);
       }
     };
 
     // --- 1. NEW ORDERS ---
     const handleNewOrder = (payload: any) => {
+      if (!payload || !payload.orderId) return;
       if (__DEV__) {
         console.log("📦 [Socket-Global] New order:", payload.orderId);
       }
-      appendOrder(payload.orderId, payload.context, payload.items, payload.createdAt);
+      const rawItems = Array.isArray(payload.items)
+        ? payload.items
+        : Array.isArray(payload.cart)
+          ? payload.cart
+          : [];
+      appendOrder(payload.orderId, payload.context || {}, rawItems, payload.createdAt);
       markItemsSent(payload.orderId);
+
+      // If items were omitted in the broadcast, refresh kitchen orders directly from server
+      if (rawItems.length === 0) {
+        useActiveOrdersStore.getState().fetchActiveKitchenOrders().catch(() => {});
+      }
 
       // --- QR Auto-Print ---
       const isQrOrder =
@@ -124,7 +181,17 @@ export function useGlobalSocketSync() {
           tableNo: payload.context?.tableNo,
           section: payload.context?.section,
         });
+      }
 
+      // 🖥️ Notification for KIOSK orders (ALL payment modes: Cash, Card, Online, etc.)
+      const isKioskOrder =
+        payload?.context?.entryStatus === "K" ||
+        payload?.entryStatus === "K" ||
+        payload?.isKiosk === true ||
+        String(payload?.context?.entryStatus || "").trim().toUpperCase() === "K";
+
+      if (isKioskOrder) {
+        handleKioskOrderNotification(payload);
       }
 
       // 🖨️ QR printing is handled via the PrintJobQueue system triggered by the print_jobs_available event.
@@ -150,6 +217,7 @@ export function useGlobalSocketSync() {
       
       const customerName = data.customerName !== undefined ? data.customerName : data.CustomerName;
       const pax = data.pax !== undefined ? data.pax : data.Pax;
+      const paymentStatus = data.paymentStatus !== undefined ? Number(data.paymentStatus) : (data.PaymentStatus !== undefined ? Number(data.PaymentStatus) : undefined);
       
       const store = useTableStatusStore.getState();
       const cleanTableId = String(tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
@@ -160,8 +228,8 @@ export function useGlobalSocketSync() {
       
       if (!existingTable && data.tableNo) {
         existingTable = store.tables.find((t: any) => 
-          String(t.tableNo) === String(data.tableNo) && 
-          String(t.section) === String(data.section)
+          String(t.tableNo).trim().toLowerCase() === String(data.tableNo).trim().toLowerCase() && 
+          (!data.section || String(t.section).trim().toLowerCase() === String(data.section).trim().toLowerCase())
         );
       }
 
@@ -171,10 +239,11 @@ export function useGlobalSocketSync() {
         const rawSection = existingTable?.section || data.section;
         const normalizedSection = sectionMap[String(rawSection)] || rawSection;
         const cleanTableNo = existingTable?.tableNo || (data.tableNo ? String(data.tableNo).trim() : "");
+        const targetTableId = existingTable?.tableId || tableId;
 
         const computedStatus = (status === 5 ? "LOCKED" : (status === 1 || status === 4) ? "SENT" : status === 2 ? "BILL_REQUESTED" : status === 3 ? "HOLD" : "EMPTY");
         store.updateTableStatus(
-          tableId,
+          targetTableId,
           normalizedSection,
           cleanTableNo,
           currentOrderId || "SYNC",
@@ -187,7 +256,8 @@ export function useGlobalSocketSync() {
           data.modifiedOn || data.ModifiedOn,
           entryStatus,
           customerName,
-          pax
+          pax,
+          paymentStatus
         );
 
         if (computedStatus === "EMPTY" && tableId) {
@@ -228,13 +298,15 @@ export function useGlobalSocketSync() {
     };
 
     // --- 3. ITEM STATUS (READY/SERVED) ---
-    const handleItemStatus = (payload: { orderId: string; lineItemId: string; status: string; tableId?: string }) => {
+    const handleItemStatus = (payload: { orderId: string; lineItemId: string; childDishId?: string; status: string; tableId?: string }) => {
       const cleanLineItemId = String(payload.lineItemId || "").toLowerCase();
       if (__DEV__) {
-        console.log(`✨ [Socket-Global] Item ${payload.status}:`, cleanLineItemId);
+        console.log(`✨ [Socket-Global] Item ${payload.status}:`, cleanLineItemId, payload.childDishId || "");
       }
       
-      if (payload.status === "READY") {
+      if (payload.childDishId) {
+        useActiveOrdersStore.getState().markChildDishStatus(payload.orderId, cleanLineItemId, payload.childDishId, payload.status as any, true);
+      } else if (payload.status === "READY") {
         markItemReady(payload.orderId, cleanLineItemId, true);
       } else if (payload.status === "SERVED") {
         markItemServed(payload.orderId, cleanLineItemId, true);
@@ -323,8 +395,45 @@ export function useGlobalSocketSync() {
       }
     };
 
-    // --- 5.6 QR PAYMENT CONFIRMED (AUTO RECEIPT PRINT via queue) ---
-    const handleQrPaymentConfirmed = (data: { tableId: string; tableNo: string; orderId: string }) => {
+    // --- 5.6 QR PAYMENT CONFIRMED (AUTO RECEIPT PRINT via queue + INSTANT TABLE PAID STATUS) ---
+    const handleQrPaymentConfirmed = (data: { tableId: string; tableNo: string; orderId: string; paymentStatus?: number; entryStatus?: string }) => {
+      // 🚀 INSTANT PAID STATUS IN STORE
+      try {
+        const store = useTableStatusStore.getState();
+        const cleanTableId = String(data.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+        let existingTable = store.tables.find((t: any) => {
+          const tId = String(t.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+          return tId === cleanTableId;
+        });
+        if (!existingTable && data.tableNo) {
+          existingTable = store.tables.find((t: any) =>
+            String(t.tableNo).trim().toLowerCase() === String(data.tableNo).trim().toLowerCase()
+          );
+        }
+
+        if (existingTable) {
+          store.updateTableStatus(
+            existingTable.tableId,
+            existingTable.section,
+            existingTable.tableNo,
+            data.orderId || existingTable.orderId,
+            (existingTable.status as any) || "SENT",
+            existingTable.startTime,
+            existingTable.lockedByName,
+            existingTable.totalAmount,
+            true,
+            existingTable.isHoldOvertime,
+            new Date().toISOString(),
+            data.entryStatus || existingTable.entryStatus || "q",
+            existingTable.customerName,
+            existingTable.pax,
+            1 // Mark PAID immediately!
+          );
+        }
+      } catch (e) {
+        console.warn("Failed to update tableStatusStore on qr_payment_confirmed:", e);
+      }
+
       const isCustomer =
         Platform.OS === "web" &&
         typeof window !== "undefined" &&
@@ -433,6 +542,7 @@ export function useGlobalSocketSync() {
     socket.on("order_closed", handleOrderClosed);
     socket.on("qr_payment_confirmed", handleQrPaymentConfirmed);
     socket.on("active_kitchen_updated", handleActiveKitchenUpdated);
+    socket.on("kiosk_order_notification", handleKioskOrderNotification);
     socket.on("cart_change", handleCartChange);
     socket.on("print_jobs_available", handlePrintJobsAvailable);
     socket.on("terminal_payment_sync", handleTerminalPaymentSync);
@@ -452,6 +562,7 @@ export function useGlobalSocketSync() {
       socket.off("order_closed", handleOrderClosed);
       socket.off("qr_payment_confirmed", handleQrPaymentConfirmed);
       socket.off("active_kitchen_updated", handleActiveKitchenUpdated);
+      socket.off("kiosk_order_notification", handleKioskOrderNotification);
       socket.off("cart_change", handleCartChange);
       socket.off("print_jobs_available", handlePrintJobsAvailable);
       socket.off("terminal_payment_sync", handleTerminalPaymentSync);

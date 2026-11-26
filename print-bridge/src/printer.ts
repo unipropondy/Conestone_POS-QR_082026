@@ -1,152 +1,9 @@
 import * as net from 'net';
 import * as fs from 'fs';
-import * as child_process from 'child_process';
 import * as os from 'os';
 import * as path from 'path';
+import { exec, execFile } from 'child_process';
 import { logger } from './logger';
-
-/**
- * Embedded PowerShell script that invokes Win32 winspool.drv RAW printing.
- * Bypasses GDI processor and sends raw ESC/POS bytes directly to USB/Windows printer drivers.
- */
-const PS1_SCRIPT = `param (
-    [string]$PrinterName,
-    [string]$FilePath
-)
-
-$ErrorActionPreference = "Stop"
-
-$code = @"
-using System;
-using System.IO;
-using System.Runtime.InteropServices;
-
-public class RawPrinterHelper
-{
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
-    public class DOCINFOA
-    {
-        [MarshalAs(UnmanagedType.LPStr)]
-        public string pDocName;
-        [MarshalAs(UnmanagedType.LPStr)]
-        public string pOutputFile;
-        [MarshalAs(UnmanagedType.LPStr)]
-        public string pDataType;
-    }
-
-    [DllImport("winspool.Drv", EntryPoint = "OpenPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    public static extern bool OpenPrinter([MarshalAs(UnmanagedType.LPStr)] string szPrinter, out IntPtr hPrinter, IntPtr pd);
-
-    [DllImport("winspool.Drv", EntryPoint = "ClosePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    public static extern bool ClosePrinter(IntPtr hPrinter);
-
-    [DllImport("winspool.Drv", EntryPoint = "StartDocPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    public static extern bool StartDocPrinter(IntPtr hPrinter, Int32 level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
-
-    [DllImport("winspool.Drv", EntryPoint = "EndDocPrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    public static extern bool EndDocPrinter(IntPtr hPrinter);
-
-    [DllImport("winspool.Drv", EntryPoint = "StartPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    public static extern bool StartPagePrinter(IntPtr hPrinter);
-
-    [DllImport("winspool.Drv", EntryPoint = "EndPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    public static extern bool EndPagePrinter(IntPtr hPrinter);
-
-    [DllImport("winspool.Drv", EntryPoint = "WritePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, Int32 dwCount, out Int32 dwWritten);
-
-    public static bool SendBytesToPrinter(string szPrinterName, byte[] pBytes)
-    {
-        Int32 dwWritten = 0;
-        IntPtr hPrinter = new IntPtr(0);
-        DOCINFOA di = new DOCINFOA();
-        bool bSuccess = false;
-
-        di.pDocName = "RAW POS Document";
-        di.pDataType = "RAW";
-
-        if (OpenPrinter(szPrinterName, out hPrinter, IntPtr.Zero))
-        {
-            if (StartDocPrinter(hPrinter, 1, di))
-            {
-                if (StartPagePrinter(hPrinter))
-                {
-                    IntPtr pUnmanagedBytes = Marshal.AllocCoTaskMem(pBytes.Length);
-                    Marshal.Copy(pBytes, 0, pUnmanagedBytes, pBytes.Length);
-                    bSuccess = WritePrinter(hPrinter, pUnmanagedBytes, pBytes.Length, out dwWritten);
-                    Marshal.FreeCoTaskMem(pUnmanagedBytes);
-                    EndPagePrinter(hPrinter);
-                }
-                EndDocPrinter(hPrinter);
-            }
-            ClosePrinter(hPrinter);
-        }
-        if (bSuccess == false)
-        {
-            int dwError = Marshal.GetLastWin32Error();
-            throw new Exception("Win32 Error: " + dwError);
-        }
-        return bSuccess;
-    }
-}
-"@
-
-try {
-    Add-Type -TypeDefinition $code -ErrorAction Stop
-
-    if (-not (Test-Path $FilePath)) {
-        Write-Error "File not found: $FilePath"
-        exit 1
-    }
-
-    $bytes = [System.IO.File]::ReadAllBytes($FilePath)
-    [RawPrinterHelper]::SendBytesToPrinter($PrinterName, $bytes)
-    Write-Host "SUCCESS"
-    exit 0
-} catch {
-    Write-Error $_.Exception.Message
-    exit 1
-}
-`;
-
-function ensurePs1Script(): string {
-  const scriptPath = path.join(os.tmpdir(), 'unipro_raw_print.ps1');
-  try {
-    fs.writeFileSync(scriptPath, PS1_SCRIPT, 'utf-8');
-  } catch (e) {
-    logger.error(`[Print Bridge] Failed to write temp ps1 script: ${e}`);
-  }
-  return scriptPath;
-}
-
-function printRawWindows(printerName: string, payload: Buffer): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const scriptPath = ensurePs1Script();
-    const tempBinPath = path.join(os.tmpdir(), `print_${Date.now()}_${Math.random().toString(36).substring(7)}.bin`);
-
-    fs.writeFile(tempBinPath, payload, (err) => {
-      if (err) {
-        return reject(new Error(`Failed to write temp print file: ${err.message}`));
-      }
-
-      const escapedPrinterName = printerName.replace(/"/g, '""');
-      const cmd = `powershell -ExecutionPolicy Bypass -File "${scriptPath}" -PrinterName "${escapedPrinterName}" -FilePath "${tempBinPath}"`;
-
-      child_process.exec(cmd, { timeout: 15000 }, (error, stdout, stderr) => {
-        fs.unlink(tempBinPath, () => {});
-
-        if (error || stdout.indexOf('SUCCESS') === -1) {
-          const errMsg = stderr || stdout || (error ? error.message : 'Unknown RAW print error');
-          logger.error(`[Print Bridge] USB/Windows RAW print failed for printer '${printerName}': ${errMsg}`);
-          return reject(new Error(`Windows RAW print failed: ${errMsg}`));
-        }
-
-        logger.info(`[Print Bridge] USB/Windows RAW print completed successfully for printer '${printerName}'`);
-        resolve();
-      });
-    });
-  });
-}
 
 /**
  * Parses tags like [C], [L], [R], <B>, </B>, <font size='big'> to ESC/POS binary buffers.
@@ -225,9 +82,12 @@ export function checkPrinterReachable(ip: string, port: number = 9100, timeoutMs
 }
 
 /**
- * Sends a raw data payload to a LAN/Wi-Fi or USB thermal printer.
+ * Sends a raw data payload to a LAN/Wi-Fi thermal printer using a TCP socket connection.
  * Supports both base64 binary encoding and standard UTF-8 string encoding with tag translation.
  */
+// Known cash drawer base64 payloads — these must be sent as raw binary with
+// NO printer initialization (ESC @) or line feeds prepended, as that causes
+// the printer to advance paper before executing the drawer-open pulse.
 const CASH_DRAWER_PAYLOADS = new Set([
   'G3AAGRk=',   // ESC p 0 25 25 — standard drawer open
   'EBQBAAU=',   // DLE DC4 1 0 5 — real-time drawer open (no paper feed)
@@ -252,6 +112,7 @@ export async function sendToPrinter(ip: string, port: number, content: string, j
     const isCashDrawerCommand = CASH_DRAWER_PAYLOADS.has(trimmed);
 
     if (isCashDrawerCommand) {
+      // Decode the drawer command to pure binary — no extra bytes, no init
       payload = Buffer.from(trimmed, 'base64');
       console.log(`\n[CashDrawer] Opening drawer (raw binary only, no paper feed)\n`);
     } else if (isBase64) {
@@ -267,37 +128,10 @@ export async function sendToPrinter(ip: string, port: number, content: string, j
     const isIp = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(ip.trim());
 
     if (!isIp && ip.trim().length > 0) {
-      let printerName = ip.trim();
-      // Strip leading UNC/local prefixes like \\localhost\, \localhost\, //localhost/, /localhost/, \\127.0.0.1\
-      printerName = printerName.replace(/^([\\/]{1,2})(localhost|127\.0\.0\.1)[\\/]/i, '');
-      printerName = printerName.replace(/^[\\/]/, '');
-
-      logger.info(`[Print Bridge] USB/Local printer -> target printer name: '${printerName}' (raw input: '${ip}')`);
-
-      if (process.platform === 'win32') {
-        printRawWindows(printerName, payload)
-          .then(resolve)
-          .catch(reject);
-        return;
-      }
-
-      // Fallback for non-Windows (or UNC file streams)
-      let sharePath = ip.trim();
-      if (!sharePath.startsWith('\\\\') && !sharePath.startsWith('//')) {
-        sharePath = (sharePath.startsWith('\\') || sharePath.startsWith('/'))
-          ? `\\\\localhost${sharePath.replace(/^[\\]/, '')}`
-          : `\\\\localhost\\${sharePath}`;
-      }
-
-      const stream = fs.createWriteStream(sharePath, { flags: 'w' });
-      stream.on('error', (err: any) => {
-        logger.error(`[Print Bridge] USB/Shared print failed: ${err.message}`);
-        reject(err);
-      });
-      stream.end(payload, () => {
-        logger.info(`[Print Bridge] USB/Shared print completed successfully.`);
-        resolve();
-      });
+      logger.info(`[Print Bridge] USB/Named printer detected: '${ip.trim()}'. Sending via Win32 RawPrinter.`);
+      sendToWindowsPrinter(ip.trim(), payload)
+        .then(() => resolve())
+        .catch((err) => reject(err));
       return;
     }
 
@@ -349,3 +183,147 @@ export async function sendToPrinter(ip: string, port: number, content: string, j
     });
   });
 }
+
+/**
+ * Sends raw ESC/POS binary buffer directly to a Windows printer spooler by name.
+ * Uses winspool.drv via PowerShell C# Win32 API.
+ */
+export function sendToWindowsPrinter(printerName: string, payload: Buffer): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let cleanName = printerName.trim();
+    if (cleanName.toLowerCase().startsWith('\\\\localhost\\')) {
+      cleanName = cleanName.substring(13);
+    } else if (cleanName.startsWith('\\\\')) {
+      const parts = cleanName.split('\\').filter(Boolean);
+      if (parts.length === 1) {
+        cleanName = parts[0];
+      }
+    }
+
+    const tmpDir = os.tmpdir();
+    const tmpFile = path.join(tmpDir, `unipro_print_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.bin`);
+
+    try {
+      fs.writeFileSync(tmpFile, payload);
+    } catch (fsErr: any) {
+      return reject(new Error(`Failed to write temp print file: ${fsErr.message}`));
+    }
+
+    // Try fast pre-compiled C# binary RawPrint.exe (Instant ~30ms execution)
+    const candidatePaths = [
+      path.join(__dirname, 'RawPrint.exe'),
+      path.join(__dirname, '..', 'src', 'RawPrint.exe'),
+      path.join(process.cwd(), 'dist', 'RawPrint.exe'),
+      path.join(process.cwd(), 'src', 'RawPrint.exe'),
+      path.join(process.cwd(), 'RawPrint.exe')
+    ];
+    const exePath = candidatePaths.find(p => fs.existsSync(p));
+
+    if (exePath) {
+      execFile(exePath, [cleanName, tmpFile], (err, stdout, stderr) => {
+        try { fs.unlinkSync(tmpFile); } catch (_) {}
+        if (err || !stdout.includes('SUCCESS')) {
+          let errorMsg = stderr.trim() || stdout.trim() || (err ? err.message : 'Printer not reachable');
+          logger.error(`[Print Bridge] USB Printer '${cleanName}' print failed: ${errorMsg}`);
+          reject(new Error(`USB Printer '${cleanName}' is not connected or printing failed. (${errorMsg})`));
+        } else {
+          logger.info(`[Print Bridge] USB Printer '${cleanName}' print completed INSTANTLY via RawPrint.exe.`);
+          resolve();
+        }
+      });
+      return;
+    }
+
+    // Fallback: PowerShell C# Win32 API
+    const safePrinterName = cleanName.replace(/'/g, "''");
+    const safeFilePath = tmpFile.replace(/'/g, "''");
+
+    const psScript = `
+$p = '${safePrinterName}';
+$f = '${safeFilePath}';
+if (-not (Test-Path $f)) { Write-Host 'NO_FILE'; exit 1 }
+$b = [System.IO.File]::ReadAllBytes($f);
+$c = @'
+using System;
+using System.Runtime.InteropServices;
+public class RawPrinter {
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    public class DOCINFO1 { public string pDocName; public string pOutputFile; public string pDataType; }
+    [DllImport("winspool.drv", CharSet=CharSet.Unicode, ExactSpelling=false, CallingConvention=CallingConvention.StdCall, SetLastError=true)]
+    public static extern bool OpenPrinter(string pPrinterName, out IntPtr phPrinter, IntPtr pDefault);
+    [DllImport("winspool.drv", ExactSpelling=true, CallingConvention=CallingConvention.StdCall, SetLastError=true)]
+    public static extern bool ClosePrinter(IntPtr hPrinter);
+    [DllImport("winspool.drv", CharSet=CharSet.Unicode, ExactSpelling=false, CallingConvention=CallingConvention.StdCall, SetLastError=true)]
+    public static extern bool StartDocPrinter(IntPtr hPrinter, int Level, DOCINFO1 pDocInfo);
+    [DllImport("winspool.drv", ExactSpelling=true, CallingConvention=CallingConvention.StdCall, SetLastError=true)]
+    public static extern bool EndDocPrinter(IntPtr hPrinter);
+    [DllImport("winspool.drv", ExactSpelling=true, CallingConvention=CallingConvention.StdCall, SetLastError=true)]
+    public static extern bool StartPagePrinter(IntPtr hPrinter);
+    [DllImport("winspool.drv", ExactSpelling=true, CallingConvention=CallingConvention.StdCall, SetLastError=true)]
+    public static extern bool EndPagePrinter(IntPtr hPrinter);
+    [DllImport("winspool.drv", ExactSpelling=true, CallingConvention=CallingConvention.StdCall, SetLastError=true)]
+    public static extern bool WritePrinter(IntPtr hPrinter, byte[] pBytes, int dwCount, out int dwWritten);
+
+    public static bool SendBytes(string printerName, byte[] bytes) {
+        IntPtr hPrinter;
+        if (!OpenPrinter(printerName, out hPrinter, IntPtr.Zero)) return false;
+        DOCINFO1 di = new DOCINFO1(); di.pDocName = "UniPro POS Receipt"; di.pDataType = "RAW";
+        if (!StartDocPrinter(hPrinter, 1, di)) { ClosePrinter(hPrinter); return false; }
+        if (!StartPagePrinter(hPrinter)) { EndDocPrinter(hPrinter); ClosePrinter(hPrinter); return false; }
+        int written = 0; bool ok = WritePrinter(hPrinter, bytes, bytes.Length, out written);
+        EndPagePrinter(hPrinter); EndDocPrinter(hPrinter); ClosePrinter(hPrinter);
+        return ok && (written == bytes.Length);
+    }
+}
+'@;
+if (-not ([System.Management.Automation.PSTypeName]'RawPrinter').Type) { Add-Type -TypeDefinition $c }
+if ([RawPrinter]::SendBytes($p, $b)) { Write-Host "SUCCESS" } else { Write-Host "FAILED"; exit 1 }
+`;
+
+    const encodedScript = Buffer.from(psScript, 'utf16le').toString('base64');
+    const command = `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodedScript}`;
+
+    exec(command, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+      try { fs.unlinkSync(tmpFile); } catch (_) {}
+      if (err || stdout.trim() !== 'SUCCESS') {
+        let errorMsg = stderr.trim() || stdout.trim() || (err ? err.message : 'Printer not reachable');
+        if (errorMsg.includes('CLIXML')) {
+          errorMsg = 'Printer handle could not be opened or printer is offline/disconnected';
+        }
+        logger.error(`[Print Bridge] USB Printer '${cleanName}' print failed: ${errorMsg}`);
+        reject(new Error(`USB Printer '${cleanName}' is not connected or printing failed. (${errorMsg})`));
+      } else {
+        logger.info(`[Print Bridge] USB Printer '${cleanName}' print completed successfully.`);
+        resolve();
+      }
+    });
+  });
+}
+
+/**
+ * Returns installed printers on Windows OS
+ */
+export function getInstalledPrinters(): Promise<Array<{ name: string; port: string; status: string; isUsb: boolean }>> {
+  return new Promise((resolve) => {
+    const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Printer | Select-Object Name, PrinterStatus, PortName, DriverName | ConvertTo-Json"`;
+    exec(cmd, (err, stdout) => {
+      if (err || !stdout.trim()) {
+        return resolve([]);
+      }
+      try {
+        const parsed = JSON.parse(stdout.trim());
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        const printers = list.map((p: any) => ({
+          name: p.Name || '',
+          port: p.PortName || '',
+          status: p.PrinterStatus || 'Unknown',
+          isUsb: String(p.PortName || '').toUpperCase().startsWith('USB'),
+        }));
+        resolve(printers);
+      } catch (e) {
+        resolve([]);
+      }
+    });
+  });
+}
+

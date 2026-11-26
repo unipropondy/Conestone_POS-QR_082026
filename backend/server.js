@@ -34,6 +34,7 @@ if (!process.env.JWT_SECRET) {
 
 const { poolPromise } = require("./config/db");
 const { initDB, syncKitchensToPrintMaster } = require("./config/init");
+const tenancyMiddleware = require("./middleware/tenancy");
 const dbCheck = require("./middleware/dbCheck");
 const idempotencyMiddleware = require("./middleware/idempotency");
 const { getHoldOvertimeMinutes } = require("./utils/settingsCache");
@@ -62,6 +63,7 @@ const loyaltyRoutes = require("./routes/loyalty");
 const loyaltyConfigRoutes = require("./routes/loyaltyConfig");
 const comboRoutes = require("./routes/combo");
 const rewardRoutes = require("./routes/rewardRoutes");
+const netsRoutes = require("./routes/nets");
 const http = require("http");
 const { Server } = require("socket.io");
 
@@ -165,6 +167,17 @@ io.on("connection", (socket) => {
     socket.broadcast.emit("terminal_split_rows_sync", data);
   });
 
+  // 🍽️ MENU PUBLISH & UPDATES SYNC: Broadcast menu published status changes to all QR menus and POS apps
+  socket.on("menu_updated", (data) => {
+    console.log("🍽️ [Server] Socket menu_updated event received:", data);
+    const menuRoute = require("./routes/menu");
+    if (menuRoute && typeof menuRoute.clearMenuCache === "function") {
+      menuRoute.clearMenuCache(io);
+    } else {
+      io.emit("menu_updated", data || {});
+    }
+  });
+
   socket.on("disconnect", () => {
     console.log("🔌 Client disconnected:", socket.id);
   });
@@ -176,11 +189,78 @@ console.log('🔐 [YeahPay] Sync URL:', config.syncApiUrl);
 const previousTablesState = new Map();
 const sectionMap = { "1": "SECTION_1", "2": "SECTION_2", "3": "SECTION_3", "4": "TAKEAWAY" };
 
+let previousMenuPublishHash = null;
+
+async function pollMenuPublishStatus() {
+  try {
+    const pool = await poolPromise;
+    if (pool && pool.connected) {
+      const result = await pool.request().query(`
+        SELECT 
+          (SELECT CHECKSUM_AGG(CHECKSUM(DishId, ISNULL(IsPublished, 0))) FROM DishMaster WITH (NOLOCK)) AS dishHash,
+          (SELECT CHECKSUM_AGG(CHECKSUM(CategoryId, ISNULL(IsPublished, 0))) FROM CategoryMaster WITH (NOLOCK)) AS catHash,
+          (SELECT CHECKSUM_AGG(CHECKSUM(DishGroupId, ISNULL(IsPublished, 0))) FROM DishGroupMaster WITH (NOLOCK)) AS groupHash
+      `);
+
+      const row = result.recordset[0];
+      const currentHash = `${row?.dishHash}_${row?.catHash}_${row?.groupHash}`;
+
+      if (previousMenuPublishHash !== null && previousMenuPublishHash !== currentHash) {
+        console.log(`🔌 [DB Poller Sync] Menu IsPublished change detected! Clearing menu cache & emitting menu_updated...`);
+        const menuRoute = require("./routes/menu");
+        if (menuRoute && typeof menuRoute.clearMenuCache === "function") {
+          menuRoute.clearMenuCache(io);
+        } else {
+          io.emit("menu_updated", { source: "db_poller", timestamp: Date.now() });
+        }
+      }
+      previousMenuPublishHash = currentHash;
+    }
+  } catch (err) {
+    console.error("🔄 [DB Poller Menu] Error:", err.message);
+  } finally {
+    setTimeout(pollMenuPublishStatus, 3000);
+  }
+}
+
 async function pollTables() {
   try {
     const pool = await poolPromise;
     if (pool && pool.connected) {
       const holdMinutes = await getHoldOvertimeMinutes();
+
+      // 🛡️ Auto-reconcile abandoned Kiosk sessions (inactive >= 2 minutes with $0 and no items)
+      try {
+        await pool.request().query(`
+          UPDATE TableMaster
+          SET Status = 0,
+              CurrentOrderId = NULL,
+              entry_status = NULL,
+              TotalAmount = 0,
+              StartTime = NULL,
+              PAYMENT_STATUS = 0,
+              CustomerName = NULL,
+              Pax = NULL,
+              LockedByName = NULL,
+              ModifiedOn = GETDATE()
+          WHERE entry_status = 'K'
+            AND (TotalAmount = 0 OR TotalAmount IS NULL)
+            AND Status IN (1, 2, 3, 4)
+            AND DATEDIFF(MINUTE, ISNULL(ModifiedOn, ISNULL(StartTime, GETDATE())), GETDATE()) >= 2
+            AND NOT EXISTS (
+              SELECT 1 FROM RestaurantOrderDetailCur rodc
+              INNER JOIN RestaurantOrderCur roc ON rodc.OrderId = roc.OrderId
+              WHERE (roc.OrderNumber = TableMaster.CurrentOrderId OR RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(TableMaster.TableNumber)))
+                AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+                AND roc.StatusCode NOT IN (0, 4)
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM CartItems ci 
+              WHERE ci.CartId = CAST(TableMaster.TableId AS NVARCHAR(128)) 
+                 OR RTRIM(LTRIM(ci.CartId)) = RTRIM(LTRIM(TableMaster.TableNumber))
+            );
+        `);
+      } catch (_) {}
 
       const result = await pool.request()
         .input("holdMinutes", sql.Int, holdMinutes)
@@ -269,8 +349,9 @@ async function pollTables() {
   }
 }
 
-// Start the poller
+// Start the pollers
 setTimeout(pollTables, 5000);
+setTimeout(pollMenuPublishStatus, 3000);
 
 // ✅ Global Middleware
 app.use((req, res, next) => {
@@ -291,10 +372,13 @@ app.use(
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
-  maxAge: '1d',
+  maxAge: '1d', 
   immutable: true
 }));
 app.use(express.static(path.join(__dirname, "dist")));
+
+// 🏢 Dynamic Tenancy Context Middleware (resolves company database per request)
+app.use("/api", tenancyMiddleware);
 
 // 🔄 Database Connection Check (for all API routes)
 app.use("/api", dbCheck);
@@ -310,6 +394,7 @@ app.use("/api/members", memberRoutes);
 app.use("/api/attendance", attendanceRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/order", orderRoutes);
 app.use("/api/servers", serverRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/company-settings", companySettingsRoutes);
@@ -322,14 +407,22 @@ app.use('/api/yeahpay', (req, res, next) => {
   req.io = io;
   next();
 }, yeahpayRoutes);
+app.use('/api/nets', (req, res, next) => {
+  req.io = io;
+  next();
+}, netsRoutes);
 app.use("/api/loyalty", loyaltyRoutes);
 app.use("/api/loyalty/configs", loyaltyConfigRoutes);
 app.use("/api/combo", comboRoutes);
 app.use("/api/rewards", rewardRoutes);
+const promotionRoutes = require("./routes/promotions");
+app.use("/api/promotions", promotionRoutes);
 const cashDrawerRouter = require("./routes/cashDrawer");
 app.use("/api/cash-drawer", cashDrawerRouter);
 const printJobsRouter = require("./routes/printJobs");
 app.use("/api/print-jobs", printJobsRouter);
+const printerRoutes = require("./routes/printerRoutes");
+app.use("/api/printers", printerRoutes);
 const terminalRoutes = require("./routes/terminal");
 app.use("/api/terminal", terminalRoutes);
 // AI Chat Integration
@@ -390,26 +483,42 @@ app.get("/health", (req, res) => {
 app.post("/api/checkout", (req, res) =>
   res.redirect(307, "/api/orders/checkout"),
 );
-// 🔥 QR LEGACY: QR app uses /api/order (singular) but routes are /api/orders (plural)
-app.use("/api/order", (req, res) => {
-  const newPath = "/api/orders" + req.path + (Object.keys(req.query).length ? "?" + new URLSearchParams(req.query).toString() : "");
-  res.redirect(307, newPath);
-});
+
 app.get("/tables", (req, res) => res.redirect("/api/tables/all"));
-app.get("/kitchens", (req, res) => res.redirect("/api/menu/kitchens"));
-app.get("/dishgroups/:id", (req, res) =>
+app.get(["/kitchens", "/api/kitchens"], (req, res) => res.redirect("/api/menu/kitchens"));
+app.get(["/dishgroups/all", "/api/dishgroups/all"], (req, res) =>
+  res.redirect("/api/menu/dishgroups/all"),
+);
+app.get(["/dishgroups/:id", "/api/dishgroups/:id"], (req, res) =>
   res.redirect(`/api/menu/dishgroups/${req.params.id}`),
 );
-app.get("/dishes/:id", (req, res) =>
+app.get(["/dishes/all", "/api/dishes/all"], (req, res) =>
+  res.redirect("/api/menu/dishes/all"),
+);
+app.get(["/dishes/group/:id", "/api/dishes/group/:id"], (req, res) =>
   res.redirect(`/api/menu/dishes/group/${req.params.id}`),
 );
-app.get("/api/dishes/all", (req, res) => res.redirect("/api/menu/dishes/all"));
+app.get(["/dishes/:id", "/api/dishes/:id"], (req, res) =>
+  res.redirect(`/api/menu/dishes/group/${req.params.id}`),
+);
 app.get("/api/discounts", (req, res) => res.redirect("/api/admin/discounts"));
-app.get("/modifiers/:id", (req, res) =>
+app.get(["/modifiers/group/:id", "/api/modifiers/group/:id"], (req, res) =>
+  res.redirect(`/api/menu/modifiers/group/${req.params.id}`),
+);
+app.get(["/modifiers/:id", "/api/modifiers/:id"], (req, res) =>
   res.redirect(`/api/menu/modifiers/${req.params.id}`),
 );
-app.get("/image/:id", (req, res) =>
+app.get(["/image/:id", "/api/image/:id"], (req, res) =>
   res.redirect(`/api/menu/image/${req.params.id}`),
+);
+app.get(["/company/settings", "/api/company/settings"], (req, res) =>
+  res.redirect("/api/company-settings"),
+);
+app.get(["/paymodes/list", "/api/paymodes/list"], (req, res) =>
+  res.redirect("/api/sales/payment-methods"),
+);
+app.get(["/app-settings", "/api/app-settings"], (req, res) =>
+  res.redirect("/api/menu/app-settings"),
 );
 
 // 🧹 JANITOR HEARTBEAT: Safe Ghost Cleanup (Every 15 minutes)
@@ -538,8 +647,12 @@ httpServer.listen(PORT, async () => {
     if (pool) {
       await initDB(pool);
       // ✅ One-time migration: Fix any active tables with NULL StartTime
-      await pool.request().query("UPDATE TableMaster SET StartTime = GETDATE() WHERE StartTime IS NULL AND Status IN (1, 2, 3, 4)");
+      await pool.request().query("IF OBJECT_ID('TableMaster', 'U') IS NOT NULL UPDATE TableMaster SET StartTime = GETDATE() WHERE StartTime IS NULL AND Status IN (1, 2, 3, 4)");
       console.log("✅ Database initialized and ready.");
+
+      // 💳 NETS ECR II: Sync active terminal configuration from database
+      const { defaultTransport } = require("./services/nets/netsTransport");
+      await defaultTransport.loadConfigFromDb();
     }
   } catch (err) {
     console.error("⚠️ Initial DB setup failed:", err.message);
@@ -581,6 +694,66 @@ httpServer.listen(PORT, async () => {
     }
   }, 60 * 1000); // Every 60 seconds
   console.log("🧹 [PrintQueue Cleanup] Background watchdog started (every 60 seconds).");
+
+  // 🧹 QR TAKEAWAY AUTO-EXPIRY WATCHDOG: Auto-release abandoned QR takeaway tables after 15 mins and broadcast in real-time
+  setInterval(async () => {
+    try {
+      const pool = await poolPromise;
+      if (pool && pool.connected) {
+        const expiredRes = await pool.request().query(`
+          DECLARE @cleared TABLE (TableId UNIQUEIDENTIFIER, TableNumber NVARCHAR(50), DiningSection INT);
+
+          UPDATE tm
+          SET tm.Status = 0, tm.entry_status = NULL, tm.TotalAmount = 0, tm.StartTime = NULL, 
+              tm.CurrentOrderId = NULL, tm.CustomerName = NULL, tm.Pax = NULL, tm.LockedByName = NULL,
+              tm.ModifiedOn = GETDATE()
+          OUTPUT INSERTED.TableId, INSERTED.TableNumber, INSERTED.DiningSection INTO @cleared
+          FROM TableMaster tm
+          WHERE tm.Status IN (1, 2, 3, 4)
+            AND CAST(tm.DiningSection AS VARCHAR(10)) = '4'
+            AND tm.entry_status = 'q'
+            AND DATEDIFF(MINUTE, ISNULL(tm.StartTime, tm.ModifiedOn), GETDATE()) >= 15
+            AND (
+              tm.CurrentOrderId IS NULL 
+              OR NOT EXISTS (
+                SELECT 1 FROM RestaurantOrderCur roc 
+                WHERE (roc.OrderNumber = tm.CurrentOrderId OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
+                  AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
+              )
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM CartItems ci WHERE ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) OR ci.CartId = tm.TableNumber
+            );
+
+          SELECT TableId, TableNumber, DiningSection FROM @cleared;
+        `);
+
+        if (expiredRes.recordset && expiredRes.recordset.length > 0) {
+          console.log(`🧹 [QR Watchdog] Auto-released ${expiredRes.recordset.length} expired QR takeaway table(s):`, expiredRes.recordset.map(r => r.TableNumber).join(", "));
+          expiredRes.recordset.forEach(tbl => {
+            const cleanTid = String(tbl.TableId).replace(/^\{|\}$/g, "").trim().toLowerCase();
+            io.emit("table_status_updated", {
+              tableId: cleanTid,
+              tableNo: tbl.TableNumber,
+              section: "TAKEAWAY",
+              status: 0,
+              orderId: "EMPTY",
+              totalAmount: 0,
+              startTime: 0,
+              entryStatus: null,
+              paymentStatus: 0,
+              customerName: null,
+              pax: null,
+            });
+          });
+          io.emit("tables_updated");
+        }
+      }
+    } catch (err) {
+      console.error("❌ [QR Watchdog] Error auto-releasing expired tables:", err.message);
+    }
+  }, 15 * 1000); // Check every 15 seconds
+  console.log("🧹 [QR Watchdog] Background auto-expiry watchdog started (every 15 seconds).");
 });
 
 // Register global exception handlers for transaction cleanup

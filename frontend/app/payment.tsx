@@ -1,12 +1,12 @@
 import { API_URL } from "@/constants/Config";
 import { FontAwesome5, Ionicons } from "@expo/vector-icons";
-import { useIsFocused } from "@react-navigation/native";
 import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -19,16 +19,13 @@ import {
   TouchableWithoutFeedback,
   useWindowDimensions,
   View,
-  Animated,
-  Easing,
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useToast } from "../components/Toast";
+import WindowControls from "../components/WindowControls";
 import { Fonts } from "../constants/Fonts";
 import { Theme } from "../constants/theme";
-import WindowControls from "../components/WindowControls";
 
 import PayNowPaymentModal from "../components/payment/PayNowPaymentModal";
 import SplitPaymentComponent from "../components/payment/SplitPaymentComponent";
@@ -47,14 +44,19 @@ import type { CachedPaymentMethod } from "../stores/paymentSettingsStore";
 import { usePaymentSettingsStore } from "../stores/paymentSettingsStore";
 import { useQuickCashStore } from "../stores/quickCashStore";
 import { useServiceChargeOverrideStore } from "../stores/serviceChargeOverrideStore";
+import { useTableNavigationStore } from "../stores/tableNavigationStore";
 import { useTableStatusStore } from "../stores/tableStatusStore";
 import { useTerminalPaymentStore } from "../stores/terminalPaymentStore";
-import { useTableNavigationStore } from "../stores/tableNavigationStore";
 import { CustomerDisplaySync } from "../utils/CustomerDisplaySync";
-import CashDrawerService from "../services/CashDrawerService";
 
 // --- ROTATING SYNC ICON COMPONENT ---
-const RotatingSyncIcon = ({ size = 16, color = "#3b82f6" }: { size?: number; color?: string }) => {
+const RotatingSyncIcon = ({
+  size = 16,
+  color = "#3b82f6",
+}: {
+  size?: number;
+  color?: string;
+}) => {
   const spinValue = React.useRef(new Animated.Value(0)).current;
   React.useEffect(() => {
     const anim = Animated.loop(
@@ -63,7 +65,7 @@ const RotatingSyncIcon = ({ size = 16, color = "#3b82f6" }: { size?: number; col
         duration: 1500,
         easing: Easing.linear,
         useNativeDriver: true,
-      })
+      }),
     );
     anim.start();
     return () => anim.stop();
@@ -151,14 +153,22 @@ const formatMoney = (symbol: string, amount: number) => {
 };
 
 // Define global ongoing payments map outside of the component to survive unmounting
-const ongoingPayments: Record<string, {
-  status: "idle" | "processing" | "success" | "cancelled" | "failed";
-  message: string;
-  method: string;
-  total: number;
-  promise: Promise<any>;
-  onUpdate?: (status: "idle" | "processing" | "success" | "cancelled" | "failed", message: string, result: any, error: any) => void;
-}> = {};
+const ongoingPayments: Record<
+  string,
+  {
+    status: "idle" | "processing" | "success" | "cancelled" | "failed";
+    message: string;
+    method: string;
+    total: number;
+    promise: Promise<any>;
+    onUpdate?: (
+      status: "idle" | "processing" | "success" | "cancelled" | "failed",
+      message: string,
+      result: any,
+      error: any,
+    ) => void;
+  }
+> = {};
 
 export default function PaymentScreen() {
   const pathname = usePathname();
@@ -176,7 +186,9 @@ export default function PaymentScreen() {
   const memberPhone = params.memberPhone as string | undefined;
   const isMember = params.isMember === "true";
   const isLedgerCollection = !!memberId;
-  const [paymentStatus, setPaymentStatus] = useState<"idle" | "processing" | "success" | "cancelled" | "failed">("idle");
+  const [paymentStatus, setPaymentStatus] = useState<
+    "idle" | "processing" | "success" | "cancelled" | "failed"
+  >("idle");
   const [paymentMessage, setPaymentMessage] = useState("");
   const allocationsParam = useMemo(() => {
     if (!params.allocations) return null;
@@ -191,7 +203,7 @@ export default function PaymentScreen() {
   const remarksParam =
     (params.remarks as string) || "Credit payment collection via POS checkout";
 
-  const isFocused = useIsFocused() && pathname.includes("/payment");
+  const isFocused = pathname === "/payment" && pathname.includes("/payment");
   const pathnameRef = React.useRef(pathname);
   pathnameRef.current = pathname;
   const closeActiveOrder = useActiveOrdersStore((s) => s.closeActiveOrder);
@@ -219,7 +231,9 @@ export default function PaymentScreen() {
             ? `${API_URL}/api/members/search?query=${encodeURIComponent(memberPhone || memberId)}`
             : `${API_URL}/api/credit-customers/search?query=${encodeURIComponent(memberPhone || memberId)}`;
           const res = await fetch(endpoint, {
-            headers: useAuthStore.getState().token ? { Authorization: `Bearer ${useAuthStore.getState().token}` } : {},
+            headers: useAuthStore.getState().token
+              ? { Authorization: `Bearer ${useAuthStore.getState().token}` }
+              : {},
           });
           const data = await res.json();
           if (Array.isArray(data) && data.length > 0) {
@@ -263,14 +277,38 @@ export default function PaymentScreen() {
 
   const [method, setMethod] = useState("CAS");
   const [cashInput, setCashInput] = useState("");
+
+  // Unified controlled keypad handler for Numeric Keypad UI
+  const handleKeypadPress = React.useCallback((val: string) => {
+    if (val === "clear") {
+      setCashInput("");
+    } else if (val === "backspace") {
+      setCashInput((prev) => (prev.length > 0 ? prev.slice(0, -1) : ""));
+    } else if (val === ".") {
+      setCashInput((prev) => {
+        if (!prev) return "0.";
+        if (prev.includes(".")) return prev;
+        return prev + ".";
+      });
+    } else {
+      setCashInput((prev) => {
+        if (prev === "0") return val;
+        if (prev.includes(".")) {
+          const parts = prev.split(".");
+          if (parts[1] && parts[1].length >= 2) return prev;
+        }
+        return prev + val;
+      });
+    }
+  }, []);
   const [collectionAmount, setCollectionAmount] = useState("");
   const [processing, setProcessing] = useState(false);
   const [checkoutSessionId, setCheckoutSessionId] = useState("");
   const cacheKey = (context?.tableId || displayOrderId || "").toString();
 
   // --- YEAPAY TERMINAL ZUSTAND STORE SUBSCRIPTION & RECOVERY ---
-  const terminalSession = useTerminalPaymentStore(
-    (s) => context?.tableId ? s.sessions[String(context.tableId)] : undefined
+  const terminalSession = useTerminalPaymentStore((s) =>
+    context?.tableId ? s.sessions[String(context.tableId)] : undefined,
   );
   const finalizationLockRef = React.useRef<Record<string, boolean>>({});
   const executeFinalPaymentRef = React.useRef<any>(null);
@@ -278,8 +316,12 @@ export default function PaymentScreen() {
   // Reset local payment status banner when context changes or screen gains focus (unless actively processing)
   useEffect(() => {
     if (isFocused) {
-      const activeTblId = context?.tableId ? String(context.tableId) : undefined;
-      const activeSession = activeTblId ? useTerminalPaymentStore.getState().sessions[activeTblId] : undefined;
+      const activeTblId = context?.tableId
+        ? String(context.tableId)
+        : undefined;
+      const activeSession = activeTblId
+        ? useTerminalPaymentStore.getState().sessions[activeTblId]
+        : undefined;
       if (!activeSession || activeSession.status !== "processing") {
         setPaymentStatus("idle");
         setPaymentMessage("");
@@ -290,7 +332,12 @@ export default function PaymentScreen() {
 
   useEffect(() => {
     // Reconstruct ongoingPayments cache if we refreshed/reloaded so the request flows correctly
-    if (terminalSession && terminalSession.status === "processing" && cacheKey && !ongoingPayments[cacheKey]) {
+    if (
+      terminalSession &&
+      terminalSession.status === "processing" &&
+      cacheKey &&
+      !ongoingPayments[cacheKey]
+    ) {
       ongoingPayments[cacheKey] = {
         status: "processing",
         message: terminalSession.message,
@@ -313,19 +360,23 @@ export default function PaymentScreen() {
       }
 
       if (terminalSession.status === "success") {
-        const lockKey = (context?.tableId || displayOrderId || "MAIN_PAYMENT_LOCK").toString();
+        const lockKey = (
+          context?.tableId ||
+          displayOrderId ||
+          "MAIN_PAYMENT_LOCK"
+        ).toString();
         if (!finalizationLockRef.current[lockKey]) {
           handleTerminalPaymentSuccess(
             terminalSession.method || method,
             terminalSession.total || total,
-            terminalSession.message
+            terminalSession.message,
           );
         }
       } else if (terminalSession.status === "cancelled") {
         Alert.alert(
-          '❌ Transaction Cancelled',
-          'Payment was cancelled on the terminal. Please try again.',
-          [{ text: 'OK' }]
+          "❌ Transaction Cancelled",
+          "Payment was cancelled on the terminal. Please try again.",
+          [{ text: "OK" }],
         );
         delete ongoingPayments[cacheKey];
         if (context?.tableId) {
@@ -334,12 +385,14 @@ export default function PaymentScreen() {
         }
         setProcessing(false);
         setPaymentStatus("cancelled");
-        setPaymentMessage(terminalSession.message || '❌ Transaction cancelled on terminal');
+        setPaymentMessage(
+          terminalSession.message || "❌ Transaction cancelled on terminal",
+        );
       } else if (terminalSession.status === "failed") {
         Alert.alert(
-          '❌ Payment Failed',
-          terminalSession.message || 'Failed to connect to terminal',
-          [{ text: 'OK' }]
+          "❌ Payment Failed",
+          terminalSession.message || "Failed to connect to terminal",
+          [{ text: "OK" }],
         );
         delete ongoingPayments[cacheKey];
         if (context?.tableId) {
@@ -348,7 +401,7 @@ export default function PaymentScreen() {
         }
         setProcessing(false);
         setPaymentStatus("failed");
-        setPaymentMessage(terminalSession.message || '❌ Payment failed');
+        setPaymentMessage(terminalSession.message || "❌ Payment failed");
       }
     } else {
       if (paymentStatus !== "idle") {
@@ -359,46 +412,60 @@ export default function PaymentScreen() {
     }
   }, [terminalSession, cacheKey]);
 
-  const settingsStore = useCompanySettingsStore((state: { settings: CompanySettings }) => state.settings);
+  const settingsStore = useCompanySettingsStore(
+    (state: { settings: CompanySettings }) => state.settings,
+  );
   const currencySymbol = settingsStore.currencySymbol || "$";
   const gstRate = (settingsStore.gstPercentage || 0) / 100;
-  const scRate = (settingsStore.serviceChargePercentage || 0) / 100;
+  const isTakeawayOrder = context?.orderType === "TAKEAWAY";
+  const dineInScRate = isTakeawayOrder
+    ? 0
+    : (settingsStore.serviceChargePercentage || 0) / 100;
+  const twScRate = (settingsStore.twServiceChargePercentage || 0) / 100;
 
-  const handleTerminalPaymentSuccess = React.useCallback((methodName: string, totalAmt: number, msg?: string) => {
-    const lockKey = (context?.tableId || displayOrderId || "MAIN_PAYMENT_LOCK").toString();
-    if (finalizationLockRef.current[lockKey]) {
-      console.log(`[YeahPay] Already finalizing payment for ${lockKey}, skipping duplicate call.`);
-      return;
-    }
-    finalizationLockRef.current[lockKey] = true;
+  const handleTerminalPaymentSuccess = React.useCallback(
+    (methodName: string, totalAmt: number, msg?: string) => {
+      const lockKey = (
+        context?.tableId ||
+        displayOrderId ||
+        "MAIN_PAYMENT_LOCK"
+      ).toString();
+      if (finalizationLockRef.current[lockKey]) {
+        console.log(
+          `[YeahPay] Already finalizing payment for ${lockKey}, skipping duplicate call.`,
+        );
+        return;
+      }
+      finalizationLockRef.current[lockKey] = true;
 
-    showToast({
-      type: 'success',
-      message: '✅ Payment Successful',
-      subtitle: `${currencySymbol}${totalAmt.toFixed(2)} paid via ${methodName}`
-    });
+      showToast({
+        type: "success",
+        message: "✅ Payment Successful",
+        subtitle: `${currencySymbol}${totalAmt.toFixed(2)} paid via ${methodName}`,
+      });
 
-    if (context?.tableId) {
-      const tblIdStr = String(context.tableId);
-      useTerminalPaymentStore.getState().clearSession(tblIdStr);
-      useTableNavigationStore.getState().clearTableLastScreen(tblIdStr);
-      useTableNavigationStore.getState().clearSelectedMethod(tblIdStr);
-    }
-    if (cacheKey) {
-      delete ongoingPayments[cacheKey];
-    }
+      if (context?.tableId) {
+        const tblIdStr = String(context.tableId);
+        useTerminalPaymentStore.getState().clearSession(tblIdStr);
+        useTableNavigationStore.getState().clearTableLastScreen(tblIdStr);
+        useTableNavigationStore.getState().clearSelectedMethod(tblIdStr);
+      }
+      if (cacheKey) {
+        delete ongoingPayments[cacheKey];
+      }
 
-    const execFn = executeFinalPaymentRef.current || executeFinalPayment;
-    execFn(undefined, undefined, undefined, true).catch((err: any) => {
-      console.error("❌ executeFinalPayment error:", err);
-      delete finalizationLockRef.current[lockKey];
-    });
-  }, [cacheKey, context?.tableId, displayOrderId, currencySymbol]);
+      const execFn = executeFinalPaymentRef.current || executeFinalPayment;
+      execFn(undefined, undefined, undefined, true).catch((err: any) => {
+        console.error("❌ executeFinalPayment error:", err);
+        delete finalizationLockRef.current[lockKey];
+      });
+    },
+    [cacheKey, context?.tableId, displayOrderId, currencySymbol],
+  );
 
   useEffect(() => {
     executeFinalPaymentRef.current = executeFinalPayment;
   });
-
 
   useEffect(() => {
     if (isFocused) {
@@ -455,7 +522,10 @@ export default function PaymentScreen() {
     if (context?.tableId) {
       // Only restore split mode from the explicit toggle flag — NOT session.isSplit,
       // which persists in the store after the terminal resolves.
-      const isSplitPersisted = useTerminalPaymentStore.getState().activeSplitTables[context.tableId] === true;
+      const isSplitPersisted =
+        useTerminalPaymentStore.getState().activeSplitTables[
+          context.tableId
+        ] === true;
       if (isSplitPersisted) {
         setIsSplitActive(true);
       }
@@ -557,7 +627,9 @@ export default function PaymentScreen() {
       : `${API_URL}/api/members/search?query=${encodeURIComponent(q)}`;
     try {
       const res = await fetch(endpoint, {
-        headers: useAuthStore.getState().token ? { Authorization: `Bearer ${useAuthStore.getState().token}` } : {},
+        headers: useAuthStore.getState().token
+          ? { Authorization: `Bearer ${useAuthStore.getState().token}` }
+          : {},
       });
       const data = await res.json();
       setMembers(Array.isArray(data) ? data : []);
@@ -615,7 +687,7 @@ export default function PaymentScreen() {
   const [isTestModalVisible, setIsTestModalVisible] = useState(false);
   const [scReduced, setScReduced] = useState(false);
   const scReducedLocal = useServiceChargeOverrideStore((s) =>
-    displayOrderId ? s.overrides[displayOrderId.toLowerCase()] : false
+    displayOrderId ? s.overrides[displayOrderId.toLowerCase()] : false,
   );
   const [takeawayChargeApplied, setTakeawayChargeApplied] = useState(true);
   const [takeawayChargeAmt, setTakeawayChargeAmt] = useState(0);
@@ -626,7 +698,10 @@ export default function PaymentScreen() {
     const token = useAuthStore.getState().token;
 
     if (__DEV__) {
-      console.log("🔍 [Payment] SC & Takeaway override fetch triggered. displayOrderId:", displayOrderId);
+      console.log(
+        "🔍 [Payment] SC & Takeaway override fetch triggered. displayOrderId:",
+        displayOrderId,
+      );
     }
 
     // PERFORMANCE: Run both override fetches in parallel — previously sequential
@@ -647,10 +722,14 @@ export default function PaymentScreen() {
         // SC override
         if (scData?.serviceChargeReduced) {
           setScReduced(true);
-          useServiceChargeOverrideStore.getState().setOverride(displayOrderId, true);
+          useServiceChargeOverrideStore
+            .getState()
+            .setOverride(displayOrderId, true);
         } else {
           setScReduced(false);
-          useServiceChargeOverrideStore.getState().setOverride(displayOrderId, false);
+          useServiceChargeOverrideStore
+            .getState()
+            .setOverride(displayOrderId, false);
         }
 
         // Takeaway charge override
@@ -663,7 +742,10 @@ export default function PaymentScreen() {
       })
       .catch((e) => {
         if (__DEV__) {
-          console.warn("❌ [Payment] Failed to fetch SC/takeaway override status:", e);
+          console.warn(
+            "❌ [Payment] Failed to fetch SC/takeaway override status:",
+            e,
+          );
         }
       });
   }, [displayOrderId, isFocused]);
@@ -712,7 +794,13 @@ export default function PaymentScreen() {
 
   const finalItemsRaw = useMemo(() => {
     const baseItems = splitItems || cart;
-    return baseItems.filter((i: any) => i.status !== "VOIDED" && i.isVoided !== true && i.StatusCode !== 0 && i.statusCode !== 0);
+    return baseItems.filter(
+      (i: any) =>
+        i.status !== "VOIDED" &&
+        i.isVoided !== true &&
+        i.StatusCode !== 0 &&
+        i.statusCode !== 0,
+    );
   }, [splitItems, cart]);
 
   const [loyaltyDiscountItems, setLoyaltyDiscountItems] = useState<any[]>([]);
@@ -736,27 +824,35 @@ export default function PaymentScreen() {
           DishId: i.DishId || i.dishId || i.id,
           Qty: i.qty,
           Price: i.price,
-          isDishReward: false
+          isDishReward: false,
         }));
 
-        const res = await fetch(`${API_URL}/api/loyalty/calculate-bill-rewards`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(token ? { "Authorization": `Bearer ${token}` } : {})
+        const res = await fetch(
+          `${API_URL}/api/loyalty/calculate-bill-rewards`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ phone, items: mappedItems }),
           },
-          body: JSON.stringify({ phone, items: mappedItems })
-        });
+        );
         const data = await res.json();
         if (data.success) {
           const processed = (data.items || []).map((i: any) => {
-            const originalCartItem = finalItemsRaw.find((raw: any) => String(raw.id || raw.DishId || raw.dishId).toLowerCase() === String(i.DishId || i.id).toLowerCase()) || {};
+            const originalCartItem =
+              finalItemsRaw.find(
+                (raw: any) =>
+                  String(raw.id || raw.DishId || raw.dishId).toLowerCase() ===
+                  String(i.DishId || i.id).toLowerCase(),
+              ) || {};
             return {
               ...originalCartItem,
               ...i,
               qty: i.Qty !== undefined ? i.Qty : i.qty,
               price: i.Price !== undefined ? i.Price : i.price,
-              name: i.name || originalCartItem.name || "Dish"
+              name: i.name || originalCartItem.name || "Dish",
             };
           });
           setLoyaltyDiscountItems(processed);
@@ -776,7 +872,9 @@ export default function PaymentScreen() {
   }, [loyaltyPhone, finalItemsRaw, isLedgerCollection]);
 
   const finalItems = useMemo(() => {
-    return loyaltyDiscountItems.length > 0 ? loyaltyDiscountItems : finalItemsRaw;
+    return loyaltyDiscountItems.length > 0
+      ? loyaltyDiscountItems
+      : finalItemsRaw;
   }, [loyaltyDiscountItems, finalItemsRaw]);
 
   useEffect(() => {
@@ -786,18 +884,25 @@ export default function PaymentScreen() {
         ? Promise.resolve()
         : Promise.all([
             store.fetchSettings(),
-            store.fetchPaymentMethods()
+            store.fetchPaymentMethods(),
           ]).catch((err) => {
-            if (__DEV__) console.error("Failed to fetch settings/methods on payment screen mount:", err);
+            if (__DEV__)
+              console.error(
+                "Failed to fetch settings/methods on payment screen mount:",
+                err,
+              );
           });
 
       // PERFORMANCE: Run table/order ID fetch in parallel with payment settings fetch
       const tablePromise = context?.tableId
         ? (async () => {
             try {
-              const res = await fetch(`${API_URL}/api/tables/${context.tableId}`);
+              const res = await fetch(
+                `${API_URL}/api/tables/${context.tableId}`,
+              );
               const data = await res.json();
-              const oid = data.table?.currentOrderId || data.table?.CurrentOrderId;
+              const oid =
+                data.table?.currentOrderId || data.table?.CurrentOrderId;
               if (data.success && oid) {
                 useCartStore.getState().setTableOrderId(context.tableId!, oid);
               }
@@ -819,7 +924,9 @@ export default function PaymentScreen() {
   }, []);
 
   // 🔄 AUTO-SYNC: Update the local paymentMethods list as soon as the cache finishes loading
-  const hasLoadedMethods = usePaymentSettingsStore((s: any) => s.hasLoadedMethods);
+  const hasLoadedMethods = usePaymentSettingsStore(
+    (s: any) => s.hasLoadedMethods,
+  );
   const cachedMethods = usePaymentSettingsStore((s: any) => s.paymentMethods);
 
   useEffect(() => {
@@ -850,6 +957,7 @@ export default function PaymentScreen() {
     totalItemDiscount: payItemDiscount,
     totalFocAmount,
     scEligibleSubtotal,
+    twScEligibleSubtotal,
     calcTakeawayChargeAmt,
     takeawayQty,
     hasMixedTWCharges,
@@ -862,6 +970,7 @@ export default function PaymentScreen() {
         totalFocAmount: 0,
         subtotal: collectAmount || 0,
         scEligibleSubtotal: 0,
+        twScEligibleSubtotal: 0,
         calcTakeawayChargeAmt: 0,
         takeawayQty: 0,
         hasMixedTWCharges: false,
@@ -881,9 +990,18 @@ export default function PaymentScreen() {
         const discAmt = Number(item.discountAmount ?? item.discount ?? 0);
         const discType = item.discountType || "percentage";
         if (discAmt > 0) {
-          const isCombo = item.isCombo === true || String(item.isCombo) === "1" || item.isCombo === 1;
-          const discountBasis = isCombo ? (item.basePrice ?? item.price ?? 0) : (item.price ?? 0);
-          const isFixed = discType === "fixed" || (discType === "percentage" && !item.discount && item.discountAmount > 0);
+          const isCombo =
+            item.isCombo === true ||
+            String(item.isCombo) === "1" ||
+            item.isCombo === 1;
+          const discountBasis = isCombo
+            ? (item.basePrice ?? item.price ?? 0)
+            : (item.price ?? 0);
+          const isFixed =
+            discType === "fixed" ||
+            (discType === "percentage" &&
+              !item.discount &&
+              item.discountAmount > 0);
           if (isFixed) {
             itemDiscount = Math.min(discAmt, discountBasis) * (item.qty || 0);
           } else {
@@ -892,14 +1010,29 @@ export default function PaymentScreen() {
         }
         const itemSubtotal = baseTotal - itemDiscount;
         const itemFocAmount = item.isFoc ? itemSubtotal : 0;
-        const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
+        const isTakeawayItem =
+          isTakeawayOrder ||
+          Boolean(
+            item.isTakeaway ||
+            item.IsTakeaway ||
+            item.isTakeAway ||
+            item.IsTakeAway ||
+            String(item.isTakeaway) === "1" ||
+            String(item.IsTakeaway) === "1" ||
+            String(item.isTakeAway) === "1" ||
+            String(item.IsTakeAway) === "1",
+          );
         const isSC =
-          !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true);
-        
+          !isTakeawayItem &&
+          (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true);
+
         let itemTWCharge = 0;
         if (isTakeawayItem) {
-          const dishSpecificTW = Number(item.takeawayCharge ?? item.TakeawayCharge ?? 0);
-          const effectiveTWRate = dishSpecificTW > 0 ? dishSpecificTW : takeawayCharges;
+          const dishSpecificTW = Number(
+            item.takeawayCharge ?? item.TakeawayCharge ?? 0,
+          );
+          const effectiveTWRate =
+            dishSpecificTW > 0 ? dishSpecificTW : takeawayCharges;
           itemTWCharge = (item.qty || 1) * effectiveTWRate;
 
           if (firstRate === null) {
@@ -916,8 +1049,15 @@ export default function PaymentScreen() {
           subtotal: acc.subtotal + itemSubtotal,
           scEligibleSubtotal:
             acc.scEligibleSubtotal + (isSC && !item.isFoc ? itemSubtotal : 0),
-          calcTakeawayChargeAmt: acc.calcTakeawayChargeAmt + (isTakeawayItem && !item.isFoc ? itemTWCharge : 0),
-          takeawayQty: acc.takeawayQty + (isTakeawayItem && !item.isFoc ? (item.qty || 1) : 0),
+          twScEligibleSubtotal:
+            acc.twScEligibleSubtotal +
+            (isTakeawayItem && !item.isFoc ? itemSubtotal : 0),
+          calcTakeawayChargeAmt:
+            acc.calcTakeawayChargeAmt +
+            (isTakeawayItem && !item.isFoc ? itemTWCharge : 0),
+          takeawayQty:
+            acc.takeawayQty +
+            (isTakeawayItem && !item.isFoc ? item.qty || 1 : 0),
         };
       },
       {
@@ -926,6 +1066,7 @@ export default function PaymentScreen() {
         totalFocAmount: 0,
         subtotal: 0,
         scEligibleSubtotal: 0,
+        twScEligibleSubtotal: 0,
         calcTakeawayChargeAmt: 0,
         takeawayQty: 0,
       },
@@ -936,7 +1077,13 @@ export default function PaymentScreen() {
       hasMixedTWCharges: mixed,
       singleTWRate: firstRate !== null ? firstRate : takeawayCharges,
     };
-  }, [finalItems, isLedgerCollection, collectAmount, takeawayCharges]);
+  }, [
+    finalItems,
+    isLedgerCollection,
+    collectAmount,
+    takeawayCharges,
+    isTakeawayOrder,
+  ]);
 
   const allItemsHaveSC = useMemo(() => {
     const activeItems = finalItems.filter(
@@ -944,14 +1091,22 @@ export default function PaymentScreen() {
     );
     return (
       activeItems.length > 0 &&
-      activeItems.every(
-        (item: any) => {
-          const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
-          return !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true);
-        },
-      )
+      activeItems.every((item: any) => {
+        const isTakeawayItem =
+          isTakeawayOrder ||
+          Boolean(
+            item.isTakeaway ||
+            item.IsTakeaway ||
+            item.isTakeAway ||
+            item.IsTakeAway,
+          );
+        return (
+          !isTakeawayItem &&
+          (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true)
+        );
+      })
     );
-  }, [finalItems]);
+  }, [finalItems, isTakeawayOrder]);
 
   const discountAmount = useMemo(() => {
     if (isLedgerCollection) return 0;
@@ -973,7 +1128,27 @@ export default function PaymentScreen() {
     if (payableSubtotal <= 0) return 0;
     const proportion = scEligibleSubtotal / payableSubtotal;
     return Math.max(0, scEligibleSubtotal - proportion * discountAmount);
-  }, [scEligibleSubtotal, subtotal, totalFocAmount, discountAmount, isLedgerCollection]);
+  }, [
+    scEligibleSubtotal,
+    subtotal,
+    totalFocAmount,
+    discountAmount,
+    isLedgerCollection,
+  ]);
+
+  const twScEligibleNet = useMemo(() => {
+    if (isLedgerCollection || subtotal <= 0) return 0;
+    const payableSubtotal = Math.max(0, subtotal - totalFocAmount);
+    if (payableSubtotal <= 0) return 0;
+    const proportion = twScEligibleSubtotal / payableSubtotal;
+    return Math.max(0, twScEligibleSubtotal - proportion * discountAmount);
+  }, [
+    twScEligibleSubtotal,
+    subtotal,
+    totalFocAmount,
+    discountAmount,
+    isLedgerCollection,
+  ]);
 
   const billDiscountProportion = useMemo(() => {
     if (isLedgerCollection) return 0;
@@ -982,17 +1157,31 @@ export default function PaymentScreen() {
       return discount.value / 100;
     }
     const payableSubtotal = Math.max(0, subtotal - totalFocAmount);
-    return payableSubtotal > 0 ? (discountAmount / payableSubtotal) : 0;
+    return payableSubtotal > 0 ? discountAmount / payableSubtotal : 0;
   }, [discount, subtotal, totalFocAmount, discountAmount, isLedgerCollection]);
 
   const currentTakeawayCharge = useMemo(() => {
     if (isLedgerCollection) return 0;
     if (!takeawayChargeApplied) return 0;
     return calcTakeawayChargeAmt * (1 - billDiscountProportion);
-  }, [takeawayChargeApplied, calcTakeawayChargeAmt, billDiscountProportion, isLedgerCollection]);
+  }, [
+    takeawayChargeApplied,
+    calcTakeawayChargeAmt,
+    billDiscountProportion,
+    isLedgerCollection,
+  ]);
 
-  const serviceChargeAmt = isLedgerCollection ? 0 : (scReduced || scReducedLocal ? 0 : scEligibleNet * scRate);
-  const taxableAmount = netAfterDiscount + serviceChargeAmt + currentTakeawayCharge;
+  const dineInServiceChargeAmt =
+    isLedgerCollection || scReduced || scReducedLocal
+      ? 0
+      : scEligibleNet * dineInScRate;
+  const twServiceChargeAmt =
+    isLedgerCollection || scReduced || scReducedLocal
+      ? 0
+      : twScEligibleNet * twScRate;
+  const serviceChargeAmt = dineInServiceChargeAmt + twServiceChargeAmt;
+  const taxableAmount =
+    netAfterDiscount + serviceChargeAmt + currentTakeawayCharge;
   const tax = isLedgerCollection ? 0 : taxableAmount * gstRate;
   const baseTotal = taxableAmount + tax;
 
@@ -1017,7 +1206,9 @@ export default function PaymentScreen() {
   const total = isLedgerCollection
     ? parseFloat(collectionAmount) || 0
     : Math.max(0, Math.round((baseTotal + roundOff) * 100) / 100);
-  const displayedTax = isLedgerCollection ? 0 : Math.round((tax + Number.EPSILON) * 100) / 100;
+  const displayedTax = isLedgerCollection
+    ? 0
+    : Math.round((tax + Number.EPSILON) * 100) / 100;
   const displayedServiceCharge = isLedgerCollection
     ? 0
     : Math.round((serviceChargeAmt + Number.EPSILON) * 100) / 100;
@@ -1025,11 +1216,14 @@ export default function PaymentScreen() {
   const displayedRoundOff =
     roundOff !== 0
       ? parseFloat(
-        (
-          total -
-          (netAmountForDisplay + displayedServiceCharge + displayedTax + currentTakeawayCharge)
-        ).toFixed(2),
-      )
+          (
+            total -
+            (netAmountForDisplay +
+              displayedServiceCharge +
+              displayedTax +
+              currentTakeawayCharge)
+          ).toFixed(2),
+        )
       : 0;
   const paidNum = isCashMethod(method) ? parseFloat(cashInput) || 0 : total;
   const change = Math.max(0, paidNum - total);
@@ -1050,18 +1244,18 @@ export default function PaymentScreen() {
       // "Yeahpay Paynow" with plain "Paynow" and "Yeahpay Card" with plain "Card".
       const _nm = pmNormalize(method);
       const _isYeahPayPayNow = _nm === "YEAHPAY PAYNOW";
-      const _isYeahPayCard   = _nm === "YEAHPAY CARD";
+      const _isYeahPayCard = _nm === "YEAHPAY CARD";
 
       let displayPaymentMethod = method;
       if (_isYeahPayPayNow) {
-        displayPaymentMethod = 'YEAHPAY_PAYNOW';
+        displayPaymentMethod = "YEAHPAY_PAYNOW";
       } else if (_isYeahPayCard) {
-        displayPaymentMethod = 'YEAHPAY_CARD';
+        displayPaymentMethod = "YEAHPAY_CARD";
       }
 
       // Include member name when MEMBER or CREDIT mode is selected
-      const isMemberMode = /^(MEMBER|CREDIT)$/i.test((method || '').trim());
-      const displayMemberName = isMemberMode ? (selectedMember?.Name || '') : '';
+      const isMemberMode = /^(MEMBER|CREDIT)$/i.test((method || "").trim());
+      const displayMemberName = isMemberMode ? selectedMember?.Name || "" : "";
 
       CustomerDisplaySync.syncCart({
         orderContext: context,
@@ -1136,8 +1330,25 @@ export default function PaymentScreen() {
         deviceSalt: d.deviceSalt || null,
       }));
 
+      // Sort active paymodes first so deduplication prioritizes active entries
+      const sortedByActive = [...mapped].sort((a, b) => {
+        const aActive =
+          a.active === 1 ||
+          a.active === true ||
+          a.active === "1" ||
+          a.active === null ||
+          a.active === undefined;
+        const bActive =
+          b.active === 1 ||
+          b.active === true ||
+          b.active === "1" ||
+          b.active === null ||
+          b.active === undefined;
+        return (bActive ? 1 : 0) - (aActive ? 1 : 0);
+      });
+
       const seen = new Set<string>();
-      const deduped = mapped.filter((m) => {
+      const deduped = sortedByActive.filter((m) => {
         const key = isCashMethod(m.payMode)
           ? "__CASH__"
           : m.payMode.toUpperCase().trim();
@@ -1180,7 +1391,9 @@ export default function PaymentScreen() {
         // 🚀 Restore the previously saved method for this table (if any)
         const tableId = useOrderContextStore.getState().currentOrder?.tableId;
         const savedMethod = tableId
-          ? useTableNavigationStore.getState().getSelectedMethod(tableId.toString())
+          ? useTableNavigationStore
+              .getState()
+              .getSelectedMethod(tableId.toString())
           : undefined;
         const restoredMethod = savedMethod
           ? filtered.find((m) => m.payMode === savedMethod)
@@ -1220,7 +1433,7 @@ export default function PaymentScreen() {
       Alert.alert(
         "Payment In Progress",
         "A payment is currently being processed on the terminal. Please wait for it to complete.",
-        [{ text: "OK" }]
+        [{ text: "OK" }],
       );
       return;
     }
@@ -1250,7 +1463,9 @@ export default function PaymentScreen() {
     // 💾 Persist selected method so it survives Home → back navigation
     const tableId = useOrderContextStore.getState().currentOrder?.tableId;
     if (tableId) {
-      useTableNavigationStore.getState().setSelectedMethod(tableId.toString(), m.payMode);
+      useTableNavigationStore
+        .getState()
+        .setSelectedMethod(tableId.toString(), m.payMode);
     }
   };
 
@@ -1262,16 +1477,17 @@ export default function PaymentScreen() {
   const confirmPayment = async () => {
     if (processing) return;
 
-    const selectedMethod = paymentMethods.find(m => 
-      m.payMode.trim().toUpperCase() === method.trim().toUpperCase() ||
-      pmNormalize(m.payMode) === pmNormalize(method)
+    const selectedMethod = paymentMethods.find(
+      (m) =>
+        m.payMode.trim().toUpperCase() === method.trim().toUpperCase() ||
+        pmNormalize(m.payMode) === pmNormalize(method),
     );
     // Use exact normalized mode names — ONLY "Yeahpay Paynow" and "Yeahpay Card"
     // should trigger the YeahPay terminal and require Device SN.
-    const _methodNorm      = pmNormalize(method);
-    const isYeahPayPayNow  = _methodNorm === "YEAHPAY PAYNOW";
+    const _methodNorm = pmNormalize(method);
+    const isYeahPayPayNow = _methodNorm === "YEAHPAY PAYNOW";
     const isYeahPayCardMode = _methodNorm === "YEAHPAY CARD";
-    const isYeahPay        = isYeahPayPayNow || isYeahPayCardMode;
+    const isYeahPay = isYeahPayPayNow || isYeahPayCardMode;
 
     // ✅ YEAHPAY - Direct terminal call (ONLY for "Yeahpay Paynow" / "Yeahpay Card")
     if (isYeahPay && total > 0 && cacheKey) {
@@ -1279,41 +1495,53 @@ export default function PaymentScreen() {
       setPaymentMessage("Processing payment...");
       setProcessing(true);
 
-      const deviceSn = (selectedMethod?.deviceSn || (selectedMethod as any)?.DeviceSN || '').trim();
-      const salt = (selectedMethod?.deviceSalt || (selectedMethod as any)?.DeviceSalt || '').trim();
+      const deviceSn = (
+        selectedMethod?.deviceSn ||
+        (selectedMethod as any)?.DeviceSN ||
+        ""
+      ).trim();
+      const salt = (
+        selectedMethod?.deviceSalt ||
+        (selectedMethod as any)?.DeviceSalt ||
+        ""
+      ).trim();
 
-      console.log('🔄 [MainPayment] Calling YeahPay terminal for:', method);
-      console.log('   Amount:', total);
-      console.log('   DeviceSN:', deviceSn);
+      console.log("🔄 [MainPayment] Calling YeahPay terminal for:", method);
+      console.log("   Amount:", total);
+      console.log("   DeviceSN:", deviceSn);
 
       if (!deviceSn) {
         setPaymentStatus("failed");
         setPaymentMessage("DeviceSN not configured");
-        Alert.alert('Configuration Error', 'DeviceSN not configured.');
+        Alert.alert("Configuration Error", "DeviceSN not configured.");
         setProcessing(false);
         return;
       }
 
-      const endpoint = isYeahPayCardMode ? '/api/yeahpay/card-payment' : '/api/yeahpay/paynow-payment';
-      
+      const endpoint = isYeahPayCardMode
+        ? "/api/yeahpay/card-payment"
+        : "/api/yeahpay/paynow-payment";
+
       const fetchPromise = (async () => {
         try {
           const response = await fetch(`${API_URL}${endpoint}`, {
-            method: 'POST',
+            method: "POST",
             headers: {
-              'Content-Type': 'application/json',
-              ...(useAuthStore.getState().token ? { 'Authorization': `Bearer ${useAuthStore.getState().token}` } : {}),
+              "Content-Type": "application/json",
+              ...(useAuthStore.getState().token
+                ? { Authorization: `Bearer ${useAuthStore.getState().token}` }
+                : {}),
             },
             body: JSON.stringify({
               amount: total,
               deviceSn: deviceSn,
-              salt: salt || '',
-              tableId: context?.tableId || ''
-            })
+              salt: salt || "",
+              tableId: context?.tableId || "",
+            }),
           });
 
           const result = await response.json();
-          console.log('✅ [MainPayment] Terminal response:', result);
+          console.log("✅ [MainPayment] Terminal response:", result);
           const responseCode = result.code;
           let status: "success" | "cancelled" | "failed" = "failed";
           let message = "";
@@ -1329,7 +1557,7 @@ export default function PaymentScreen() {
             message = `⏰ Transaction timeout`;
           } else {
             status = "failed";
-            message = `❌ ${result.msg || result.error || 'Payment declined'}`;
+            message = `❌ ${result.msg || result.error || "Payment declined"}`;
           }
 
           if (ongoingPayments[cacheKey]) {
@@ -1338,31 +1566,43 @@ export default function PaymentScreen() {
           }
 
           if (context?.tableId) {
-            useTerminalPaymentStore.getState().updateSession(context.tableId, { status, message });
+            useTerminalPaymentStore
+              .getState()
+              .updateSession(context.tableId, { status, message });
           }
 
           if (status === "success") {
             handleTerminalPaymentSuccess(method, total, message);
           } else if (status === "cancelled") {
             setPaymentMessage(message);
-            Alert.alert('❌ Transaction Cancelled', 'Payment was cancelled on the terminal. Please try again.');
+            Alert.alert(
+              "❌ Transaction Cancelled",
+              "Payment was cancelled on the terminal. Please try again.",
+            );
             if (context?.tableId) {
-              useTerminalPaymentStore.getState().clearSession(String(context.tableId));
+              useTerminalPaymentStore
+                .getState()
+                .clearSession(String(context.tableId));
             }
             delete ongoingPayments[cacheKey];
           } else {
             setProcessing(false);
             setPaymentStatus("failed");
             setPaymentMessage(message);
-            Alert.alert('❌ Payment Failed', message || 'Failed to connect to terminal');
+            Alert.alert(
+              "❌ Payment Failed",
+              message || "Failed to connect to terminal",
+            );
             if (context?.tableId) {
-              useTerminalPaymentStore.getState().clearSession(String(context.tableId));
+              useTerminalPaymentStore
+                .getState()
+                .clearSession(String(context.tableId));
             }
             delete ongoingPayments[cacheKey];
           }
           return result;
         } catch (error: any) {
-          console.error('❌ [MainPayment] Terminal error:', error);
+          console.error("❌ [MainPayment] Terminal error:", error);
           const status = "failed";
           const message = `❌ ${error.message}`;
 
@@ -1372,12 +1612,14 @@ export default function PaymentScreen() {
           }
 
           if (context?.tableId) {
-            useTerminalPaymentStore.getState().updateSession(context.tableId, { status: "failed", message });
+            useTerminalPaymentStore
+              .getState()
+              .updateSession(context.tableId, { status: "failed", message });
           }
           setProcessing(false);
           setPaymentStatus("failed");
           setPaymentMessage(message);
-          Alert.alert('❌ Payment Failed', message);
+          Alert.alert("❌ Payment Failed", message);
           delete ongoingPayments[cacheKey];
           return { success: false, code: -1, msg: error.message };
         }
@@ -1388,7 +1630,7 @@ export default function PaymentScreen() {
         message: "Processing payment...",
         method: method,
         total: total,
-        promise: fetchPromise
+        promise: fetchPromise,
       };
 
       // 🚀 Sync to Zustand store so table grid can show live terminal badge
@@ -1404,6 +1646,7 @@ export default function PaymentScreen() {
 
       return;
     }
+
     // ============================================================
     // REST OF EXISTING CODE
     // ============================================================
@@ -1462,12 +1705,13 @@ export default function PaymentScreen() {
       const availableBalance =
         selectedMember.AvailableCredit !== undefined
           ? selectedMember.AvailableCredit
-          : (selectedMember.CreditLimit || 0) - (selectedMember.CurrentBalance || 0);
+          : (selectedMember.CreditLimit || 0) -
+            (selectedMember.CurrentBalance || 0);
       const isLimitExceeded = total > availableBalance;
       if (isLimitExceeded) {
         const isAdminOrManager =
           user?.role === "ADMIN" || user?.role === "MANAGER";
-         if (isAdminOrManager) {
+        if (isAdminOrManager) {
           Alert.alert(
             "Prepaid Amount Exceeded",
             `Transaction total of ${currencySymbol}${total.toFixed(2)} exceeds available balance of ${currencySymbol}${availableBalance.toFixed(2)}. Authorize this sale?`,
@@ -1501,7 +1745,7 @@ export default function PaymentScreen() {
     }
 
     // Show UPI modal only for the exact UPI-family modes
-    if ((mUpper === "UPI") && settings.upiId) {
+    if (mUpper === "UPI" && settings.upiId) {
       setIsUPIVisible(true);
       return;
     }
@@ -1526,22 +1770,22 @@ export default function PaymentScreen() {
       const payModeId = selectedMode ? selectedMode.position || 1 : 1;
       const finalPayments = payments
         ? payments.map((p) => ({
-          payModeId: p.payModeId,
-          payMode:
-            (p as any).payMode ||
-            paymentMethods.find((x) => x.position === p.payModeId)?.payMode ||
-            "CASH",
-          amount: p.amount,
-          referenceNo: p.referenceNo || "",
-        }))
+            payModeId: p.payModeId,
+            payMode:
+              (p as any).payMode ||
+              paymentMethods.find((x) => x.position === p.payModeId)?.payMode ||
+              "CASH",
+            amount: p.amount,
+            referenceNo: p.referenceNo || "",
+          }))
         : [
-          {
-            payModeId,
-            payMode: method,
-            amount: total,
-            referenceNo: "",
-          },
-        ];
+            {
+              payModeId,
+              payMode: method,
+              amount: total,
+              referenceNo: "",
+            },
+          ];
 
       const payEndpoint = isMember
         ? `${API_URL}/api/members/pay`
@@ -1552,7 +1796,9 @@ export default function PaymentScreen() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: useAuthStore.getState().token ? `Bearer ${useAuthStore.getState().token}` : "",
+            Authorization: useAuthStore.getState().token
+              ? `Bearer ${useAuthStore.getState().token}`
+              : "",
           },
           body: JSON.stringify({
             memberId: memberId,
@@ -1575,11 +1821,8 @@ export default function PaymentScreen() {
                 ? total
                 : paidNum
               ).toFixed(2),
-              change: (payments && payments.length > 0 ? 0 : change).toFixed(
-                2,
-              ),
-              method:
-                payments && payments.length > 0 ? "SPLIT" : method.trim(),
+              change: (payments && payments.length > 0 ? 0 : change).toFixed(2),
+              method: payments && payments.length > 0 ? "SPLIT" : method.trim(),
               payments: payments ? JSON.stringify(payments) : "[]",
               orderId:
                 result.settlementId ||
@@ -1622,133 +1865,159 @@ export default function PaymentScreen() {
     const tableState = context?.tableId
       ? useTableStatusStore.getState().tableMap[context.tableId.toLowerCase()]
       : null;
-      // FOC discount: disabled, FOC is a normal paymode
-      const effectiveFocAmount = 0;
-      const effectiveDiscountAmount = discountAmount + payItemDiscount;
+    // FOC discount: disabled, FOC is a normal paymode
+    const effectiveFocAmount = 0;
+    const effectiveDiscountAmount = discountAmount + payItemDiscount;
 
-      const selectedMode = paymentMethods.find(x => x.payMode.toUpperCase().trim() === method.toUpperCase().trim());
-      const payModeId = selectedMode ? selectedMode.position || 1 : 1;
+    const selectedMode = paymentMethods.find(
+      (x) => x.payMode.toUpperCase().trim() === method.toUpperCase().trim(),
+    );
+    const payModeId = selectedMode ? selectedMode.position || 1 : 1;
 
-      const focMode = paymentMethods.find(x => x.payMode.toUpperCase().trim() === "FOC");
-      const focModeId = focMode ? focMode.position || 1 : 1;
+    const focMode = paymentMethods.find(
+      (x) => x.payMode.toUpperCase().trim() === "FOC",
+    );
+    const focModeId = focMode ? focMode.position || 1 : 1;
 
-      let finalPayments = null;
-      let finalTotalAmount = total;
+    let finalPayments = null;
+    let finalTotalAmount = total;
 
-      if (payments && payments.length > 0) {
-        finalPayments = payments.map(p => ({
-          payModeId: p.payModeId,
-          payMode: (p as any).payMode || paymentMethods.find(x => x.position === p.payModeId)?.payMode || "CASH",
-          amount: p.amount,
-          referenceNo: p.referenceNo || ""
-        }));
-        finalTotalAmount = payments.reduce((sum, p) => sum + p.amount, 0);
-      } else {
-        if (method.trim().toUpperCase() === "FOC") {
-          const originalTaxableAmount = subtotal + serviceChargeAmt + currentTakeawayCharge;
-          const originalTax = originalTaxableAmount * gstRate;
-          const originalBillTotal = originalTaxableAmount + originalTax;
-          
-          let roundedTotal = originalBillTotal;
-          if (roundType === "whole") roundedTotal = Math.round(originalBillTotal);
-          else if (roundType === "five") roundedTotal = Math.round(originalBillTotal * 20) / 20;
+    if (payments && payments.length > 0) {
+      finalPayments = payments.map((p) => ({
+        payModeId: p.payModeId,
+        payMode:
+          (p as any).payMode ||
+          paymentMethods.find((x) => x.position === p.payModeId)?.payMode ||
+          "CASH",
+        amount: p.amount,
+        referenceNo: p.referenceNo || "",
+      }));
+      finalTotalAmount = payments.reduce((sum, p) => sum + p.amount, 0);
+    } else {
+      if (method.trim().toUpperCase() === "FOC") {
+        const originalTaxableAmount =
+          subtotal + serviceChargeAmt + currentTakeawayCharge;
+        const originalTax = originalTaxableAmount * gstRate;
+        const originalBillTotal = originalTaxableAmount + originalTax;
 
-          finalPayments = [{
+        let roundedTotal = originalBillTotal;
+        if (roundType === "whole") roundedTotal = Math.round(originalBillTotal);
+        else if (roundType === "five")
+          roundedTotal = Math.round(originalBillTotal * 20) / 20;
+
+        finalPayments = [
+          {
             payModeId: focModeId,
             payMode: "FOC",
             amount: roundedTotal,
-            referenceNo: ""
-          }];
-          finalTotalAmount = roundedTotal;
-        } else {
-          finalPayments = [];
-          if (totalFocAmount > 0) {
-            finalPayments.push({
-              payModeId: focModeId,
-              payMode: "FOC",
-              amount: totalFocAmount,
-              referenceNo: ""
-            });
-          }
-          // YeahPay: terminal was already called directly, mark as pre-processed
-          const _mNorm = method.trim().toUpperCase();
-          const _isYeahPayFinal = _mNorm === "YEAHPAY PAYNOW" || _mNorm === "YEAHPAY CARD";
-          finalPayments.push({
-            payModeId,
-            payMode: method,
-            amount: total,
             referenceNo: "",
-            isTerminalAlreadyProcessed: _isYeahPayFinal,
+          },
+        ];
+        finalTotalAmount = roundedTotal;
+      } else {
+        finalPayments = [];
+        if (totalFocAmount > 0) {
+          finalPayments.push({
+            payModeId: focModeId,
+            payMode: "FOC",
+            amount: totalFocAmount,
+            referenceNo: "",
           });
-          finalTotalAmount = total + totalFocAmount;
         }
+        // YeahPay: terminal was already called directly, mark as pre-processed
+        const _mNorm = method.trim().toUpperCase();
+        const _isYeahPayFinal =
+          _mNorm === "YEAHPAY PAYNOW" || _mNorm === "YEAHPAY CARD";
+        finalPayments.push({
+          payModeId,
+          payMode: method,
+          amount: total,
+          referenceNo: "",
+          isTerminalAlreadyProcessed: _isYeahPayFinal,
+        });
+        finalTotalAmount = total + totalFocAmount;
       }
+    }
 
-      const saleData = {
-        settlementId: checkoutSessionId,
-        orderId: displayOrderId || activeOrder?.orderId,
-        orderType:
-          context?.orderType === "DINE_IN"
-            ? "DINE-IN"
-            : context?.orderType || "DINE-IN",
-        tableNo:
-          context?.orderType === "TAKEAWAY"
-            ? context?.takeawayNo
-            : context?.tableNo,
-        section: context?.section,
-        items: finalItems.map((item: any) => {
-          const isItemFoc = item.isFoc || item.IsFoc || false;
-          return {
-            lineItemId: item.lineItemId,
-            dishId: item.dishId || item.DishId || item.id,
-            name: item.name,
-            songName: item.songName || item.SongName || "",
-            qty: item.qty,
-            price: item.price,
-            status: item.status,
-            discountAmount: isItemFoc ? item.price : (item.discountAmount ?? item.discount ?? null),
-            discountType: isItemFoc ? "FOC" : (item.discountType ?? null),
-            isDishReward: item.isDishReward || false,
-            rewardRuleId: item.rewardRuleId || null,
-            rewardDishId: item.rewardDishId || null,
-            modifiers: item.modifiers || null,
-            comboSelections: item.comboSelections || null,
-          };
-        }),
-        subTotal: subtotal,
-        taxAmount: displayedTax,
-        serviceCharge: displayedServiceCharge,
-        takeawayCharge: currentTakeawayCharge,
-        discountAmount: effectiveDiscountAmount,
-        discountType: effectiveFocAmount > 0 ? "fixed" : (discount?.type || "fixed"),
-        totalAmount: finalTotalAmount,
-        paymentMethod: finalPayments && finalPayments.length > 1 ? "SPLIT" : (finalPayments && finalPayments[0]?.payMode || method).trim(),
-        payments: finalPayments,
-        memberId: memberOverride?.MemberId || selectedMember?.MemberId || null,
-        roundOff: displayedRoundOff,
-        cashierId: user?.userId,
-        tableId: context?.tableId,
-        serverId: context?.serverId,
-        serverName: context?.serverName,
-        isSplit: !!splitItems,
-        splitItems: splitItems,
-        discountId: effectiveFocAmount > 0 ? null : (discount?.discountId || null),
-        discountPercentage: effectiveFocAmount > 0 ? null : (discount?.type === "percentage" ? discount.value : null),
-        discountRemarks: effectiveFocAmount > 0 ? "FOC" : (discount?.label || null),
-        orderDiscountAmount: effectiveFocAmount > 0 ? effectiveFocAmount : discountAmount,
-        itemDiscountAmount: payItemDiscount,
-        customerName: loyaltyName || tableState?.customerName || null,
-        mobileNo: loyaltyPhone || null,
-        pax: tableState?.pax || null,
-        rewardMemberId: rewardMemberId || null,
-      };
+    const saleData = {
+      settlementId: checkoutSessionId,
+      orderId: displayOrderId || activeOrder?.orderId,
+      orderType:
+        context?.orderType === "DINE_IN"
+          ? "DINE-IN"
+          : context?.orderType || "DINE-IN",
+      tableNo:
+        context?.orderType === "TAKEAWAY"
+          ? context?.takeawayNo
+          : context?.tableNo,
+      section: context?.section,
+      items: finalItems.map((item: any) => {
+        const isItemFoc = item.isFoc || item.IsFoc || false;
+        return {
+          lineItemId: item.lineItemId,
+          dishId: item.dishId || item.DishId || item.id,
+          name: item.name,
+          songName: item.songName || item.SongName || "",
+          qty: item.qty,
+          price: item.price,
+          status: item.status,
+          discountAmount: isItemFoc
+            ? item.price
+            : (item.discountAmount ?? item.discount ?? null),
+          discountType: isItemFoc ? "FOC" : (item.discountType ?? null),
+          isDishReward: item.isDishReward || false,
+          rewardRuleId: item.rewardRuleId || null,
+          rewardDishId: item.rewardDishId || null,
+          modifiers: item.modifiers || null,
+          comboSelections: item.comboSelections || null,
+        };
+      }),
+      subTotal: subtotal,
+      taxAmount: displayedTax,
+      serviceCharge: displayedServiceCharge,
+      takeawayCharge: currentTakeawayCharge,
+      discountAmount: effectiveDiscountAmount,
+      discountType:
+        effectiveFocAmount > 0 ? "fixed" : discount?.type || "fixed",
+      totalAmount: finalTotalAmount,
+      paymentMethod:
+        finalPayments && finalPayments.length > 1
+          ? "SPLIT"
+          : ((finalPayments && finalPayments[0]?.payMode) || method).trim(),
+      payments: finalPayments,
+      memberId: memberOverride?.MemberId || selectedMember?.MemberId || null,
+      roundOff: displayedRoundOff,
+      cashierId: user?.userId || user?.userName || user?.userCode || "owner",
+      tableId: context?.tableId,
+      serverId: context?.serverId,
+      serverName: context?.serverName,
+      isSplit: !!splitItems,
+      splitItems: splitItems,
+      discountId: effectiveFocAmount > 0 ? null : discount?.discountId || null,
+      discountPercentage:
+        effectiveFocAmount > 0
+          ? null
+          : discount?.type === "percentage"
+            ? discount.value
+            : null,
+      discountRemarks: effectiveFocAmount > 0 ? "FOC" : discount?.label || null,
+      orderDiscountAmount:
+        effectiveFocAmount > 0 ? effectiveFocAmount : discountAmount,
+      itemDiscountAmount: payItemDiscount,
+      customerName: loyaltyName || tableState?.customerName || null,
+      mobileNo: loyaltyPhone || null,
+      pax: tableState?.pax || null,
+      rewardMemberId: rewardMemberId || null,
+    };
 
     try {
       const response = await fetch(`${API_URL}/api/sales/save`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(useAuthStore.getState().token ? { "Authorization": `Bearer ${useAuthStore.getState().token}` } : {})
+          ...(useAuthStore.getState().token
+            ? { Authorization: `Bearer ${useAuthStore.getState().token}` }
+            : {}),
         },
         body: JSON.stringify(saleData),
       });
@@ -1768,14 +2037,23 @@ export default function PaymentScreen() {
             payments: payments ? JSON.stringify(payments) : "[]",
             orderId: result.billNo || result.orderId || displayOrderId || "",
             tableNo: context?.tableNo ?? "",
-            section: context?.section ?? "",
+            section:
+              context?.section ||
+              (context?.orderType === "TAKEAWAY" ? "TAKEAWAY" : ""),
             orderType: context?.orderType ?? "",
             discountInfo: JSON.stringify(
               effectiveFocAmount > 0
-                ? { applied: true, type: "fixed", value: effectiveFocAmount + discountAmount, amount: effectiveFocAmount + discountAmount, label: "FOC", subtotal }
-                : (discount?.applied && discountAmount > 0
+                ? {
+                    applied: true,
+                    type: "fixed",
+                    value: effectiveFocAmount + discountAmount,
+                    amount: effectiveFocAmount + discountAmount,
+                    label: "FOC",
+                    subtotal,
+                  }
+                : discount?.applied && discountAmount > 0
                   ? { ...discount, amount: discountAmount, subtotal }
-                  : {})
+                  : {},
             ),
             items: JSON.stringify(finalItems || []),
             roundOff: displayedRoundOff.toFixed(2),
@@ -1793,12 +2071,15 @@ export default function PaymentScreen() {
         const splitSnapshot = splitItems;
         const orderIdSnapshot = displayOrderId;
         const isOrderClosedFromResponse = !!result.isOrderClosed;
-        
+
         setTimeout(() => {
           if (ctxSnapshot) {
             if (splitSnapshot) {
-              const { splitPartsCount, setSplitPartsCount, setActiveSplitItems } =
-                useCartStore.getState();
+              const {
+                splitPartsCount,
+                setSplitPartsCount,
+                setActiveSplitItems,
+              } = useCartStore.getState();
 
               if (isOrderClosedFromResponse || splitPartsCount === 1) {
                 // All items paid/closed, do full table cleanup
@@ -1812,8 +2093,12 @@ export default function PaymentScreen() {
                 if (ctxSnapshot.tableId) {
                   const tblIdStr = String(ctxSnapshot.tableId);
                   useCartStore.getState().clearTableSession(tblIdStr);
-                  useTableNavigationStore.getState().clearTableLastScreen(tblIdStr);
-                  useTableNavigationStore.getState().clearSelectedMethod(tblIdStr);
+                  useTableNavigationStore
+                    .getState()
+                    .clearTableLastScreen(tblIdStr);
+                  useTableNavigationStore
+                    .getState()
+                    .clearSelectedMethod(tblIdStr);
                   useTerminalPaymentStore.getState().clearSession(tblIdStr);
                   delete ongoingPayments[tblIdStr];
                   closeActiveOrder(orderIdSnapshot || "");
@@ -1836,8 +2121,12 @@ export default function PaymentScreen() {
               if (ctxSnapshot.tableId) {
                 const tblIdStr = String(ctxSnapshot.tableId);
                 useCartStore.getState().clearTableSession(tblIdStr);
-                useTableNavigationStore.getState().clearTableLastScreen(tblIdStr);
-                useTableNavigationStore.getState().clearSelectedMethod(tblIdStr);
+                useTableNavigationStore
+                  .getState()
+                  .clearTableLastScreen(tblIdStr);
+                useTableNavigationStore
+                  .getState()
+                  .clearSelectedMethod(tblIdStr);
                 useTerminalPaymentStore.getState().clearSession(tblIdStr);
                 delete ongoingPayments[tblIdStr];
                 closeActiveOrder(orderIdSnapshot || "");
@@ -1851,12 +2140,20 @@ export default function PaymentScreen() {
           setProcessing(false);
         }, 50);
       } else {
-        const lockKey = (context?.tableId || displayOrderId || "MAIN_PAYMENT_LOCK").toString();
+        const lockKey = (
+          context?.tableId ||
+          displayOrderId ||
+          "MAIN_PAYMENT_LOCK"
+        ).toString();
         delete finalizationLockRef.current[lockKey];
         showToast({ type: "error", message: "Failed", subtitle: result.error });
       }
     } catch (e: any) {
-      const lockKey = (context?.tableId || displayOrderId || "MAIN_PAYMENT_LOCK").toString();
+      const lockKey = (
+        context?.tableId ||
+        displayOrderId ||
+        "MAIN_PAYMENT_LOCK"
+      ).toString();
       delete finalizationLockRef.current[lockKey];
       console.error("❌ [Sales Checkout Network Failure Details]:", {
         endpoint: `${API_URL}/api/sales/save`,
@@ -1881,7 +2178,6 @@ export default function PaymentScreen() {
         const host = match[1];
         if (host.includes("railway") || host.includes("production")) {
           return "https://conestonepos-qr082026-production.up.railway.app/customer-display";
-
         }
         return `http://${host}:8081/customer-display`;
       }
@@ -2051,7 +2347,9 @@ export default function PaymentScreen() {
           <TouchableWithoutFeedback>
             <View style={[styles.adjustModalContent, { maxWidth: 340 }]}>
               <View style={styles.adjustModalHeader}>
-                <Text style={styles.adjustModalTitle}>Edit Quick Cash Buttons</Text>
+                <Text style={styles.adjustModalTitle}>
+                  Edit Quick Cash Buttons
+                </Text>
                 <TouchableOpacity onPress={() => setIsEditingQuickCash(false)}>
                   <Ionicons name="close" size={22} color={Theme.textMuted} />
                 </TouchableOpacity>
@@ -2086,7 +2384,9 @@ export default function PaymentScreen() {
                         { paddingVertical: 6, paddingHorizontal: 8 },
                       ]}
                     >
-                      <Text style={styles.currencyPrefix}>{currencySymbol}</Text>
+                      <Text style={styles.currencyPrefix}>
+                        {currencySymbol}
+                      </Text>
                       <TextInput
                         style={[
                           styles.cashInput,
@@ -2121,7 +2421,9 @@ export default function PaymentScreen() {
                   style={styles.cancelBtn}
                   onPress={() => setIsEditingQuickCash(false)}
                 >
-                  <Text style={{ color: Theme.textMuted, fontFamily: Fonts.medium }}>
+                  <Text
+                    style={{ color: Theme.textMuted, fontFamily: Fonts.medium }}
+                  >
                     Cancel
                   </Text>
                 </TouchableOpacity>
@@ -2130,7 +2432,11 @@ export default function PaymentScreen() {
                   onPress={saveQuickCash}
                 >
                   <Text
-                    style={{ color: "#fff", fontFamily: Fonts.semiBold, fontSize: 14 }}
+                    style={{
+                      color: "#fff",
+                      fontFamily: Fonts.semiBold,
+                      fontSize: 14,
+                    }}
                   >
                     Save
                   </Text>
@@ -2146,7 +2452,6 @@ export default function PaymentScreen() {
   const renderTestDisplayModal = () => (
     <Modal
       visible={isTestModalVisible}
-
       transparent
       animationType="fade"
       onRequestClose={() => setIsTestModalVisible(false)}
@@ -2456,9 +2761,18 @@ export default function PaymentScreen() {
     const baseTotal = (item.price || 0) * item.qty;
     const discountVal = Number(item.discountAmount ?? item.discount ?? 0);
     const discountType = item.discountType || "percentage";
-    const isCombo = item.isCombo === true || String(item.isCombo) === "1" || item.isCombo === 1;
-    const discountBasis = isCombo ? (item.basePrice ?? item.price ?? 0) : (item.price ?? 0);
-    const isFixed = discountType === "fixed" || (discountType === "percentage" && !item.discount && item.discountAmount > 0);
+    const isCombo =
+      item.isCombo === true ||
+      String(item.isCombo) === "1" ||
+      item.isCombo === 1;
+    const discountBasis = isCombo
+      ? (item.basePrice ?? item.price ?? 0)
+      : (item.price ?? 0);
+    const isFixed =
+      discountType === "fixed" ||
+      (discountType === "percentage" &&
+        !item.discount &&
+        item.discountAmount > 0);
 
     const itemDiscount = isFixed
       ? Math.min(discountVal, discountBasis) * item.qty
@@ -2466,9 +2780,12 @@ export default function PaymentScreen() {
 
     const finalPrice = baseTotal - itemDiscount;
 
-    const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
+    const isTakeawayItem =
+      item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
     const isSC =
-      !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true) && useGeneralSettingsStore.getState().settings.SVCIdentification !== false;
+      !isTakeawayItem &&
+      (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true) &&
+      useGeneralSettingsStore.getState().settings.SVCIdentification !== false;
 
     return (
       <View
@@ -2514,10 +2831,10 @@ export default function PaymentScreen() {
           </View>
 
           {(item.spicy && item.spicy !== "Medium") ||
-            (item.oil && item.oil !== "Normal") ||
-            (item.salt && item.salt !== "Normal") ||
-            (item.sugar && item.sugar !== "Normal") ||
-            item.note ? (
+          (item.oil && item.oil !== "Normal") ||
+          (item.salt && item.salt !== "Normal") ||
+          (item.sugar && item.sugar !== "Normal") ||
+          item.note ? (
             <Text style={styles.itemSubText} numberOfLines={2}>
               {[
                 item.spicy && item.spicy !== "Medium" ? `🌶 ${item.spicy}` : "",
@@ -2542,21 +2859,28 @@ export default function PaymentScreen() {
                   .join("  ·  ")}
               </Text>
             )}
-          {isSC && settingsStore.serviceChargePercentage > 0 && !isVoided && !scReduced && (
-            <Text
-              style={[
-                styles.itemSubText,
-                { color: Theme.primary, fontFamily: Fonts.bold, marginTop: 4 },
-              ]}
-            >
-              Item Service Charge ({settingsStore.serviceChargePercentage}%):{" "}
-              {currencySymbol}
-              {(
-                (baseTotal - itemDiscount) *
-                (settingsStore.serviceChargePercentage / 100)
-              ).toFixed(2)}
-            </Text>
-          )}
+          {isSC &&
+            settingsStore.serviceChargePercentage > 0 &&
+            !isVoided &&
+            !scReduced && (
+              <Text
+                style={[
+                  styles.itemSubText,
+                  {
+                    color: Theme.primary,
+                    fontFamily: Fonts.bold,
+                    marginTop: 4,
+                  },
+                ]}
+              >
+                Item Service Charge ({settingsStore.serviceChargePercentage}%):{" "}
+                {currencySymbol}
+                {(
+                  (baseTotal - itemDiscount) *
+                  (settingsStore.serviceChargePercentage / 100)
+                ).toFixed(2)}
+              </Text>
+            )}
         </View>
 
         <View style={{ alignItems: "flex-end", justifyContent: "center" }}>
@@ -2682,7 +3006,9 @@ export default function PaymentScreen() {
                 const nextActive = !isSplitActive;
                 setIsSplitActive(nextActive);
                 if (context?.tableId) {
-                  useTerminalPaymentStore.getState().setSplitTableActive(context.tableId, nextActive);
+                  useTerminalPaymentStore
+                    .getState()
+                    .setSplitTableActive(context.tableId, nextActive);
                 }
               }}
               activeOpacity={0.7}
@@ -2705,7 +3031,6 @@ export default function PaymentScreen() {
                 </Text>
               )}
             </TouchableOpacity>
-
           </View>
         </View>
 
@@ -2795,8 +3120,8 @@ export default function PaymentScreen() {
                       payMode: pm.payMode,
                       description: pm.description,
                       position: pm.position,
-                      deviceSn: pm.deviceSn || '',
-                      deviceSalt: pm.deviceSalt || '',
+                      deviceSn: pm.deviceSn || "",
+                      deviceSalt: pm.deviceSalt || "",
                       yeahPayEnabled: pm.yeahPayEnabled,
                     }))}
                     selectedMember={selectedMember}
@@ -2804,9 +3129,12 @@ export default function PaymentScreen() {
                       if (mode) {
                         setMethod(mode);
                         // 💾 Persist member-selected mode
-                        const tableId = useOrderContextStore.getState().currentOrder?.tableId;
+                        const tableId =
+                          useOrderContextStore.getState().currentOrder?.tableId;
                         if (tableId) {
-                          useTableNavigationStore.getState().setSelectedMethod(tableId.toString(), mode);
+                          useTableNavigationStore
+                            .getState()
+                            .setSelectedMethod(tableId.toString(), mode);
                         }
                       }
                       setShowMemberModal(true);
@@ -2857,7 +3185,9 @@ export default function PaymentScreen() {
                               style={[
                                 styles.methodCard,
                                 isSelected && styles.activeMethodCard,
-                                !isSelected && isYeahPay && styles.yeahpayMethodCard,
+                                !isSelected &&
+                                  isYeahPay &&
+                                  styles.yeahpayMethodCard,
                                 isMobile && { width: "30%", height: 80 },
                               ]}
                               onPress={() => handleSelectMethod(m)}
@@ -2872,17 +3202,16 @@ export default function PaymentScreen() {
                                 <FontAwesome5
                                   name={m.icon}
                                   size={isMobile ? 16 : 20}
-                                  color={
-                                    isSelected ? "#fff" :
-                                      Theme.primary
-                                  }
+                                  color={isSelected ? "#fff" : Theme.primary}
                                 />
                               </View>
                               <Text
                                 style={[
                                   styles.methodLabel,
                                   isSelected && styles.activeMethodLabel,
-                                  !isSelected && isYeahPay && styles.yeahpayLabel,
+                                  !isSelected &&
+                                    isYeahPay &&
+                                    styles.yeahpayLabel,
                                   isMobile && { fontSize: 10 },
                                 ]}
                               >
@@ -2894,40 +3223,65 @@ export default function PaymentScreen() {
                       </View>
                     )}
                     {paymentStatus !== "idle" && (
-                      <View style={[
-                        styles.statusContainer,
-                        paymentStatus === "success" && styles.statusSuccess,
-                        paymentStatus === "cancelled" && styles.statusCancelled,
-                        paymentStatus === "failed" && styles.statusFailed,
-                        paymentStatus === "processing" && styles.statusProcessing,
-                        { flexDirection: "row", alignItems: "center", justifyContent: "space-between" }
-                      ]}>
-                        <View style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 8 }}>
+                      <View
+                        style={[
+                          styles.statusContainer,
+                          paymentStatus === "success" && styles.statusSuccess,
+                          paymentStatus === "cancelled" &&
+                            styles.statusCancelled,
+                          paymentStatus === "failed" && styles.statusFailed,
+                          paymentStatus === "processing" &&
+                            styles.statusProcessing,
+                          {
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                          },
+                        ]}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            flex: 1,
+                            gap: 8,
+                          }}
+                        >
                           {paymentStatus === "processing" ? (
                             <RotatingSyncIcon size={24} color="#3b82f6" />
                           ) : (
                             <Ionicons
                               name={
-                                paymentStatus === "success" ? "checkmark-circle" :
-                                  paymentStatus === "cancelled" ? "close-circle" :
-                                    "alert-circle"
+                                paymentStatus === "success"
+                                  ? "checkmark-circle"
+                                  : paymentStatus === "cancelled"
+                                    ? "close-circle"
+                                    : "alert-circle"
                               }
                               size={24}
                               color={
-                                paymentStatus === "success" ? "#22c55e" :
-                                  paymentStatus === "cancelled" ? "#f59e0b" :
-                                    "#ef4444"
+                                paymentStatus === "success"
+                                  ? "#22c55e"
+                                  : paymentStatus === "cancelled"
+                                    ? "#f59e0b"
+                                    : "#ef4444"
                               }
                             />
                           )}
-                          <Text style={[
-                            styles.statusMessage,
-                            paymentStatus === "success" && styles.statusMessageSuccess,
-                            paymentStatus === "cancelled" && styles.statusMessageCancelled,
-                            paymentStatus === "failed" && styles.statusMessageFailed,
-                            paymentStatus === "processing" && styles.statusMessageProcessing,
-                            { flex: 1, marginRight: 8 }
-                          ]}>
+                          <Text
+                            style={[
+                              styles.statusMessage,
+                              paymentStatus === "success" &&
+                                styles.statusMessageSuccess,
+                              paymentStatus === "cancelled" &&
+                                styles.statusMessageCancelled,
+                              paymentStatus === "failed" &&
+                                styles.statusMessageFailed,
+                              paymentStatus === "processing" &&
+                                styles.statusMessageProcessing,
+                              { flex: 1, marginRight: 8 },
+                            ]}
+                          >
                             {paymentMessage}
                           </Text>
                         </View>
@@ -2935,7 +3289,9 @@ export default function PaymentScreen() {
                           <TouchableOpacity
                             onPress={() => {
                               if (context?.tableId) {
-                                useTerminalPaymentStore.getState().clearSession(context.tableId);
+                                useTerminalPaymentStore
+                                  .getState()
+                                  .clearSession(context.tableId);
                               }
                             }}
                             style={{ padding: 4 }}
@@ -2948,65 +3304,66 @@ export default function PaymentScreen() {
 
                     {(method.trim().toUpperCase() === "MEMBER" ||
                       method.trim().toUpperCase() === "CREDIT") && (
-                        <View style={styles.creditMemberSection}>
-                          <View style={styles.sectionHeader}>
-                            <Text style={styles.sectionTitle}>
-                              {method.trim().toUpperCase() === "CREDIT"
-                                ? "Credit Customer Account"
-                                : "Member Account"}
-                            </Text>
-                          </View>
+                      <View style={styles.creditMemberSection}>
+                        <View style={styles.sectionHeader}>
+                          <Text style={styles.sectionTitle}>
+                            {method.trim().toUpperCase() === "CREDIT"
+                              ? "Credit Customer Account"
+                              : "Member Account"}
+                          </Text>
+                        </View>
 
-                          {selectedMember ? (
-                            <View style={styles.selectedCreditCard}>
+                        {selectedMember ? (
+                          <View style={styles.selectedCreditCard}>
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                              }}
+                            >
                               <View
                                 style={{
                                   flexDirection: "row",
-                                  justifyContent: "space-between",
                                   alignItems: "center",
+                                  gap: 10,
                                 }}
                               >
-                                <View
-                                  style={{
-                                    flexDirection: "row",
-                                    alignItems: "center",
-                                    gap: 10,
-                                  }}
-                                >
-                                  <View style={styles.creditIconBadge}>
-                                    <FontAwesome5
-                                      name="user-tag"
-                                      size={14}
-                                      color="#fff"
-                                    />
-                                  </View>
-                                  <View>
-                                    <Text style={styles.creditCardName}>
-                                      {selectedMember.Name}
-                                    </Text>
-                                    <Text style={styles.creditCardPhone}>
-                                      {selectedMember.Phone}
-                                    </Text>
-                                  </View>
+                                <View style={styles.creditIconBadge}>
+                                  <FontAwesome5
+                                    name="user-tag"
+                                    size={14}
+                                    color="#fff"
+                                  />
                                 </View>
-                                <TouchableOpacity
-                                  style={styles.changeCreditBtn}
-                                  onPress={() => setShowMemberModal(true)}
-                                >
-                                  <Text style={styles.changeCreditBtnText}>
-                                    Change
+                                <View>
+                                  <Text style={styles.creditCardName}>
+                                    {selectedMember.Name}
                                   </Text>
-                                </TouchableOpacity>
+                                  <Text style={styles.creditCardPhone}>
+                                    {selectedMember.Phone}
+                                  </Text>
+                                </View>
                               </View>
+                              <TouchableOpacity
+                                style={styles.changeCreditBtn}
+                                onPress={() => setShowMemberModal(true)}
+                              >
+                                <Text style={styles.changeCreditBtnText}>
+                                  Change
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
 
-                              {(() => {
-                                const selectedAvailCredit =
-                                  selectedMember.AvailableCredit !== undefined
-                                    ? selectedMember.AvailableCredit
-                                    : (selectedMember.CreditLimit || 0) -
-                                      (selectedMember.CurrentBalance || 0);
-                                const isSelectedLimitExceeded = total > selectedAvailCredit;
-                                return (
+                            {(() => {
+                              const selectedAvailCredit =
+                                selectedMember.AvailableCredit !== undefined
+                                  ? selectedMember.AvailableCredit
+                                  : (selectedMember.CreditLimit || 0) -
+                                    (selectedMember.CurrentBalance || 0);
+                              const isSelectedLimitExceeded =
+                                total > selectedAvailCredit;
+                              return (
                                 <View style={styles.creditCardStatsRow}>
                                   <View style={styles.creditStatCol}>
                                     <Text style={styles.creditStatLabel}>
@@ -3060,7 +3417,8 @@ export default function PaymentScreen() {
                                   ? selectedMember.AvailableCredit
                                   : (selectedMember.CreditLimit || 0) -
                                     (selectedMember.CurrentBalance || 0);
-                              const isSelectedLimitExceeded = total > selectedAvailCredit;
+                              const isSelectedLimitExceeded =
+                                total > selectedAvailCredit;
                               return isSelectedLimitExceeded ? (
                                 <View style={styles.limitExceededBanner}>
                                   <Ionicons
@@ -3079,30 +3437,30 @@ export default function PaymentScreen() {
                               ) : null;
                             })()}
                           </View>
-                          ) : (
-                            <TouchableOpacity
-                              style={styles.selectCreditPrompt}
-                              onPress={() => setShowMemberModal(true)}
-                              activeOpacity={0.7}
-                            >
-                              <View style={styles.selectCreditPromptInner}>
-                                <Ionicons
-                                  name="search-outline"
-                                  size={24}
-                                  color={Theme.primary}
-                                />
-                                <Text style={styles.selectCreditPromptTitle}>
-                                  No Customer Selected
-                                </Text>
-                                <Text style={styles.selectCreditPromptSub}>
-                                  Tap here to search existing or quick-add a new
-                                  credit customer
-                                </Text>
-                              </View>
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      )}
+                        ) : (
+                          <TouchableOpacity
+                            style={styles.selectCreditPrompt}
+                            onPress={() => setShowMemberModal(true)}
+                            activeOpacity={0.7}
+                          >
+                            <View style={styles.selectCreditPromptInner}>
+                              <Ionicons
+                                name="search-outline"
+                                size={24}
+                                color={Theme.primary}
+                              />
+                              <Text style={styles.selectCreditPromptTitle}>
+                                No Customer Selected
+                              </Text>
+                              <Text style={styles.selectCreditPromptSub}>
+                                Tap here to search existing or quick-add a new
+                                credit customer
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    )}
 
                     {isCashMethod(method) && (
                       <View style={styles.cashSection}>
@@ -3122,79 +3480,200 @@ export default function PaymentScreen() {
                             </TouchableOpacity>
                           )}
                         </View>
-                        <View style={styles.cashInputBox}>
-                          <Text style={styles.currencyPrefix}>
-                            {currencySymbol}
-                          </Text>
-                          <TextInput
-                            style={styles.cashInput}
-                            value={cashInput}
-                            onChangeText={setCashInput}
-                            keyboardType="numeric"
-                            placeholder="0.00"
-                            {...Platform.select({
-                              web: { outlineStyle: "none" } as any,
-                            })}
-                          />
-                        </View>
-                        <View style={styles.quickCashContainer}>
-                          {quickCash.map((v) => {
-                            const isSelected = parseFloat(cashInput) === v;
-                            return (
-                              <TouchableOpacity
-                                key={v}
+                        <View style={styles.cashAndKeypadRow}>
+                          <View style={styles.cashLeftCol}>
+                            <View style={styles.cashAmountsRow}>
+                              <View
                                 style={[
-                                  styles.quickCashBtn,
-                                  isSelected && styles.activeQuickCashBtn,
+                                  styles.cashInputBox,
+                                  { flex: 1.3, minHeight: 74, height: 74 },
                                 ]}
-                                onPress={() => setCashInput(v.toString())}
                               >
-                                <Text
-                                  style={[
-                                    styles.quickCashText,
-                                    isSelected && styles.activeQuickCashText,
-                                  ]}
-                                >
+                                <Text style={styles.currencyPrefix}>
                                   {currencySymbol}
-                                  {v}
                                 </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                          {(() => {
-                            const isExact =
-                              Math.abs(parseFloat(cashInput) - total) < 0.01;
-                            return (
+                                <TextInput
+                                  style={styles.cashInput}
+                                  value={cashInput}
+                                  onChangeText={setCashInput}
+                                  keyboardType="numeric"
+                                  placeholder="0.00"
+                                  {...Platform.select({
+                                    web: { outlineStyle: "none" } as any,
+                                  })}
+                                />
+                              </View>
+                              <View
+                                style={[
+                                  styles.changeBox,
+                                  {
+                                    flex: 1,
+                                    marginTop: 0,
+                                    minHeight: 74,
+                                    justifyContent: "center",
+                                    paddingHorizontal: 14,
+                                  },
+                                ]}
+                              >
+                                <Text style={styles.changeLabel}>
+                                  Change to Return
+                                </Text>
+                                <Text style={styles.changeValue}>
+                                  {currencySymbol}
+                                  {change.toFixed(2)}
+                                </Text>
+                              </View>
+                            </View>
+                            <View
+                              style={[
+                                styles.quickCashContainer,
+                                { flexWrap: "wrap", gap: 8 },
+                              ]}
+                            >
+                              {quickCash.map((v) => {
+                                const isSelected = parseFloat(cashInput) === v;
+                                return (
+                                  <TouchableOpacity
+                                    key={v}
+                                    style={[
+                                      styles.quickCashBtn,
+                                      {
+                                        width: "23%",
+                                        height: 52,
+                                        justifyContent: "center",
+                                        alignItems: "center",
+                                      },
+                                      isSelected && styles.activeQuickCashBtn,
+                                    ]}
+                                    onPress={() => setCashInput(v.toString())}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.quickCashText,
+                                        isSelected &&
+                                          styles.activeQuickCashText,
+                                      ]}
+                                    >
+                                      {currencySymbol}
+                                      {v}
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                              {(() => {
+                                const isExact =
+                                  Math.abs(parseFloat(cashInput) - total) <
+                                  0.01;
+                                return (
+                                  <TouchableOpacity
+                                    style={[
+                                      styles.quickCashBtn,
+                                      {
+                                        width: "23%",
+                                        height: 52,
+                                        justifyContent: "center",
+                                        alignItems: "center",
+                                      },
+                                      isExact && styles.activeQuickCashBtn,
+                                    ]}
+                                    onPress={() =>
+                                      setCashInput(total.toFixed(2))
+                                    }
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.quickCashText,
+                                        isExact && styles.activeQuickCashText,
+                                      ]}
+                                    >
+                                      Exact
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })()}
                               <TouchableOpacity
                                 style={[
                                   styles.quickCashBtn,
-                                  isExact && styles.activeQuickCashBtn,
+                                  {
+                                    width: "23%",
+                                    height: 52,
+                                    justifyContent: "center",
+                                    alignItems: "center",
+                                    backgroundColor: "#ef4444",
+                                    borderColor: "#ef4444",
+                                  },
                                 ]}
-                                onPress={() => setCashInput(total.toFixed(2))}
+                                onPress={() => handleKeypadPress("clear")}
                               >
                                 <Text
                                   style={[
                                     styles.quickCashText,
-                                    isExact && styles.activeQuickCashText,
+                                    { color: "#ffffff" },
                                   ]}
                                 >
-                                  Exact
+                                  Clear
                                 </Text>
                               </TouchableOpacity>
-                            );
-                          })()}
-                        </View>
-                        {paidNum > 0 && (
-                          <View style={styles.changeBox}>
-                            <Text style={styles.changeLabel}>
-                              Change to Return
-                            </Text>
-                            <Text style={styles.changeValue}>
-                              {currencySymbol}
-                              {change.toFixed(2)}
-                            </Text>
+                            </View>
                           </View>
-                        )}
+
+                          {/* Right Column: Numeric Keypad */}
+                          <View style={styles.keypadCol}>
+                            <View style={styles.keypadHeader}>
+                              <Text style={styles.keypadTitle}>
+                                NUMERIC KEYPAD
+                              </Text>
+                            </View>
+                            <View style={styles.keypadGrid}>
+                              {[
+                                ["7", "8", "9"],
+                                ["4", "5", "6"],
+                                ["1", "2", "3"],
+                              ].map((row, rIdx) => (
+                                <View key={rIdx} style={styles.keypadRow}>
+                                  {row.map((num) => (
+                                    <TouchableOpacity
+                                      key={num}
+                                      style={styles.keypadBtn}
+                                      onPress={() => handleKeypadPress(num)}
+                                    >
+                                      <Text style={styles.keypadBtnText}>
+                                        {num}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  ))}
+                                </View>
+                              ))}
+                              <View style={styles.keypadRow}>
+                                <TouchableOpacity
+                                  style={styles.keypadBtn}
+                                  onPress={() => handleKeypadPress(".")}
+                                >
+                                  <Text style={styles.keypadBtnText}>.</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  style={styles.keypadBtn}
+                                  onPress={() => handleKeypadPress("0")}
+                                >
+                                  <Text style={styles.keypadBtnText}>0</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  style={[
+                                    styles.keypadBtn,
+                                    styles.keypadBackspaceBtn,
+                                  ]}
+                                  onPress={() => handleKeypadPress("backspace")}
+                                >
+                                  <Ionicons
+                                    name="backspace-outline"
+                                    size={20}
+                                    color="#D97706"
+                                  />
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          </View>
+                        </View>
                       </View>
                     )}
 
@@ -3348,7 +3827,7 @@ export default function PaymentScreen() {
                                 method.trim().toUpperCase() === "CREDIT" ||
                                 method.trim().toUpperCase() === "5" ||
                                 method.trim().toUpperCase() === "6") &&
-                                selectedMember
+                              selectedMember
                                 ? "Complement Settlement"
                                 : "Complete Settlement"}
                             </Text>
@@ -3414,7 +3893,7 @@ export default function PaymentScreen() {
                         </>
                       )}
 
-                      {displayedServiceCharge > 0 && (
+                      {dineInServiceChargeAmt > 0 && (
                         <View style={styles.breakRow}>
                           <Text style={styles.breakLabel}>
                             {allItemsHaveSC
@@ -3424,7 +3903,19 @@ export default function PaymentScreen() {
                           </Text>
                           <Text style={styles.breakValue}>
                             {currencySymbol}
-                            {displayedServiceCharge.toFixed(2)}
+                            {dineInServiceChargeAmt.toFixed(2)}
+                          </Text>
+                        </View>
+                      )}
+                      {twServiceChargeAmt > 0 && (
+                        <View style={styles.breakRow}>
+                          <Text style={styles.breakLabel}>
+                            TW Service Charge (
+                            {settingsStore.twServiceChargePercentage || 0}%)
+                          </Text>
+                          <Text style={styles.breakValue}>
+                            {currencySymbol}
+                            {twServiceChargeAmt.toFixed(2)}
                           </Text>
                         </View>
                       )}
@@ -3527,7 +4018,7 @@ export default function PaymentScreen() {
                                 style={[
                                   styles.roundingToggleBtn,
                                   roundType === "ten" &&
-                                  styles.activeRoundingBtn,
+                                    styles.activeRoundingBtn,
                                 ]}
                                 onPress={() => {
                                   if (roundType === "ten") {
@@ -3560,7 +4051,7 @@ export default function PaymentScreen() {
                                   style={[
                                     styles.roundingToggleText,
                                     roundType === "ten" &&
-                                    styles.activeRoundingText,
+                                      styles.activeRoundingText,
                                   ]}
                                 >
                                   {roundType === "ten"
@@ -3731,7 +4222,13 @@ export default function PaymentScreen() {
                       </View>
                       <View>
                         {finalItems.map((item: any, index: number) => (
-                          <React.Fragment key={item.id || index.toString()}>
+                          <React.Fragment
+                            key={
+                              item.lineItemId
+                                ? `${item.lineItemId}-${index}`
+                                : `${item.id || "item"}-${index}`
+                            }
+                          >
                             {renderItem({ item })}
                           </React.Fragment>
                         ))}
@@ -4104,7 +4601,7 @@ export default function PaymentScreen() {
                                       currencySymbol,
                                       item.CreditLimit || 0,
                                     )}{" "}
-                                     | Consumed:{" "}
+                                    | Consumed:{" "}
                                     {formatMoney(
                                       currencySymbol,
                                       item.CurrentBalance || 0,
@@ -4218,7 +4715,7 @@ export default function PaymentScreen() {
                                 {formatMoney(
                                   currencySymbol,
                                   selectedMember.CreditLimit -
-                                  selectedMember.CurrentBalance,
+                                    selectedMember.CurrentBalance,
                                 )}
                               </Text>
                             </View>
@@ -4444,8 +4941,8 @@ const styles = StyleSheet.create({
   // In the styles object, add these:
 
   statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     padding: 12,
     borderRadius: 12,
     marginVertical: 10,
@@ -4453,20 +4950,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   statusSuccess: {
-    backgroundColor: '#dcfce7',
-    borderColor: '#22c55e',
+    backgroundColor: "#dcfce7",
+    borderColor: "#22c55e",
   },
   statusCancelled: {
-    backgroundColor: '#fef3c7',
-    borderColor: '#f59e0b',
+    backgroundColor: "#fef3c7",
+    borderColor: "#f59e0b",
   },
   statusFailed: {
-    backgroundColor: '#fee2e2',
-    borderColor: '#ef4444',
+    backgroundColor: "#fee2e2",
+    borderColor: "#ef4444",
   },
   statusProcessing: {
-    backgroundColor: '#dbeafe',
-    borderColor: '#3b82f6',
+    backgroundColor: "#dbeafe",
+    borderColor: "#3b82f6",
   },
   statusMessage: {
     fontSize: 14,
@@ -4474,16 +4971,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   statusMessageSuccess: {
-    color: '#16a34a',
+    color: "#16a34a",
   },
   statusMessageCancelled: {
-    color: '#d97706',
+    color: "#d97706",
   },
   statusMessageFailed: {
-    color: '#dc2626',
+    color: "#dc2626",
   },
   statusMessageProcessing: {
-    color: '#2563eb',
+    color: "#2563eb",
   },
   methodsGrid: {
     flexDirection: "row",
@@ -4492,8 +4989,8 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   methodCard: {
-    width: "31.8%",
-    height: 80,
+    width: "23.5%",
+    height: 76,
     backgroundColor: Theme.bgMuted,
     borderRadius: 14,
     flexDirection: "column",
@@ -4531,21 +5028,21 @@ const styles = StyleSheet.create({
   },
   activeMethodLabel: { color: "#fff" },
   yeahpayMethodCard: {
-    borderColor: '#059669',
+    borderColor: "#059669",
     borderWidth: 2,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: "#ECFDF5",
   },
   yeahpayIconBox: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: "#D1FAE5",
   },
   yeahpayLabel: {
-    color: '#065F46',
+    color: "#065F46",
     fontFamily: Fonts.black,
   },
   yeahpayBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#D1FAE5',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#D1FAE5",
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -4555,7 +5052,7 @@ const styles = StyleSheet.create({
   yeahpayBadgeText: {
     fontSize: 8,
     fontFamily: Fonts.black,
-    color: '#059669',
+    color: "#059669",
   },
   cashSection: { marginTop: 5 },
   sectionHeader: {
@@ -4637,6 +5134,80 @@ const styles = StyleSheet.create({
     color: Theme.textPrimary,
   },
   activeQuickCashText: { color: Theme.primary },
+  cashAndKeypadRow: {
+    flexDirection: "row",
+    gap: 16,
+    alignItems: "stretch",
+  },
+  cashLeftCol: {
+    flex: 1.35,
+    flexDirection: "column",
+    justifyContent: "flex-start",
+    gap: 12,
+  },
+  cashAmountsRow: {
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "stretch",
+  },
+  keypadCol: {
+    flex: 1,
+    backgroundColor: "#FAFAFA",
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  keypadHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
+  keypadTitle: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#9CA3AF",
+    letterSpacing: 0.5,
+  },
+  keypadClearBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: "#FEF2F2",
+    borderRadius: 8,
+  },
+  keypadClearBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#EF4444",
+  },
+  keypadGrid: {
+    gap: 8,
+  },
+  keypadRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  keypadBtn: {
+    flex: 1,
+    height: 52,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  keypadBtnText: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#D97706",
+  },
+  keypadBackspaceBtn: {
+    backgroundColor: "#FFF7ED",
+    borderColor: "#FFEDD5",
+  },
   changeBox: {
     padding: 12,
     backgroundColor: Theme.primaryLight,

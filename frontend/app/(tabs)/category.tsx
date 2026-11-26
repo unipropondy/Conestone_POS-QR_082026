@@ -1,10 +1,11 @@
 import CalendarPicker from "@/components/CalendarPicker";
-import { socket } from "@/constants/socket";
+import { FloorPlanTable } from "@/components/FloorPlanTable";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { API_URL } from "@/constants/Config";
 import { Fonts } from "@/constants/Fonts";
+import { socket } from "@/constants/socket";
 import { Theme } from "@/constants/theme";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -12,9 +13,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   FlatList,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -23,10 +27,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   useWindowDimensions,
-  View,
-  Animated,
-  Easing,
-  ImageBackground,
+  View
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import {
@@ -53,10 +54,11 @@ import {
   setCurrentContext,
   useCartStore,
 } from "@/stores/cartStore";
+import { useCompanySettingsStore } from "@/stores/companySettingsStore";
 import { useGeneralSettingsStore } from "@/stores/generalSettingsStore";
 import { getHeldOrders } from "@/stores/heldOrdersStore";
 import { useNotificationStore } from "@/stores/notificationStore";
-import { clearOrderContext, OrderContext, setOrderContext } from "@/stores/orderContextStore";
+import { clearOrderContext, OrderContext, setOrderContext, useOrderContextStore } from "@/stores/orderContextStore";
 import { usePaymentSettingsStore } from "@/stores/paymentSettingsStore";
 import { Image } from "expo-image";
 import {
@@ -64,6 +66,33 @@ import {
   useTableStatusStore,
 } from "../../stores/tableStatusStore";
 import { useTerminalPaymentStore } from "../../stores/terminalPaymentStore";
+
+const getSectionFromDiningSection = (ds: number) => {
+  if (ds === 1) return "SECTION_1";
+  if (ds === 2) return "SECTION_2";
+  if (ds === 3) return "SECTION_3";
+  return "TAKEAWAY";
+};
+
+const isTWTable = (t: any) => {
+  if (!t) return false;
+  const lbl = String(t.label || t.TableNumber || t.tableNo || "").trim().toUpperCase();
+  return lbl.startsWith("TW");
+};
+
+const getSectionTables = (section: string, list: any[]) => {
+  if (!Array.isArray(list)) return [];
+  if (section === "TAKEAWAY") {
+    return list.filter((t: any) => t.DiningSection === 4 || isTWTable(t));
+  } else if (section === "SECTION_1") {
+    return list.filter((t: any) => t.DiningSection === 1 && !isTWTable(t));
+  } else if (section === "SECTION_2") {
+    return list.filter((t: any) => t.DiningSection === 2 && !isTWTable(t));
+  } else if (section === "SECTION_3") {
+    return list.filter((t: any) => t.DiningSection === 3 && !isTWTable(t));
+  }
+  return [];
+};
 
 // --- MOBILE SOLID COLORS ---
 const SOLID_LIGHT_GREEN = "#F0FDF4";
@@ -413,7 +442,7 @@ const CanvasBackground = ({ theme, children, style, isCategory = true }: { theme
 
 const formatSectionGlobal = (sec: string) => {
   if (!sec) return "";
-  if (sec === "TAKEAWAY") return "Takeaway";
+  if (sec === "TAKEAWAY" || sec === "Takeaway") return "Takeaway";
   // Convert SECTION_1 -> Section 1 or "Section-1" -> Section 1
   return sec.replace("_", " ").replace("-", " ").replace("SECTION", "Section");
 };
@@ -439,6 +468,110 @@ const getStatusUI = (status: number, diningSection?: number) => {
       return { text: "AVAILABLE", color: "#C2A580", lightBg: "#FAF6F0" }; // Tan/Beige
   }
 };
+
+// --- APPROVED POS BRANDING COMPONENT (RESTAURANT BILLING SYSTEM) ---
+interface POSBrandProps {
+  onPress?: () => void;
+  compact?: boolean;
+  hideWordmark?: boolean;
+}
+
+const POSBrand: React.FC<POSBrandProps> = ({
+  onPress,
+  compact = false,
+  hideWordmark = false,
+}) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isPressed, setIsPressed] = useState(false);
+
+  // Exact proportions matching the flat reference logo (media_1793016426703.png):
+  // Icon: 192x180 px (~1.067 aspect ratio)
+  // Wordmark: 574x179 px (~3.207 aspect ratio)
+  const iconHeight = compact ? 30 : 36;
+  const iconWidth = Math.round(iconHeight * (192 / 180));
+  const dividerHeight = Math.round(iconHeight * (160 / 180));
+  const dividerMargin = compact ? 8 : 10;
+  const wordmarkHeight = compact ? 28 : 34;
+  const wordmarkWidth = Math.round(wordmarkHeight * (574 / 179));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onHoverIn={() => setIsHovered(true)}
+      onHoverOut={() => setIsHovered(false)}
+      onPressIn={() => setIsPressed(true)}
+      onPressOut={() => setIsPressed(false)}
+      accessibilityLabel="POS - Restaurant Billing System"
+      accessibilityRole="button"
+      style={({ hovered, pressed }: any) => {
+        const hover = isHovered || hovered;
+        const press = isPressed || pressed;
+
+        return [
+          {
+            flexDirection: "row",
+            alignItems: "center",
+            paddingVertical: 2,
+            paddingRight: hideWordmark ? 0 : 4,
+            cursor: onPress ? "pointer" : "default",
+            opacity: press ? 0.88 : hover ? 0.94 : 1,
+            transform: [{ scale: press ? 0.98 : hover ? 1.01 : 1 }],
+            ...(Platform.OS === "web"
+              ? {
+                  transition: "opacity 0.15s ease, transform 0.15s ease",
+                  userSelect: "none",
+                }
+              : {}),
+          } as any,
+        ];
+      }}
+    >
+      {/* 1. Flat Solid Orange Rounded-Square Icon with White Receipt, Fork & Spoon */}
+      <Image
+        source={require("@/assets/images/pos_flat_icon.png")}
+        style={{
+          width: iconWidth,
+          height: iconHeight,
+        }}
+        contentFit="contain"
+      />
+
+      {/* 2. Thin Light-Gray Vertical Divider & Flat Wordmark */}
+      {!hideWordmark && (
+        <>
+          {/* Thin Light-Gray Vertical Divider */}
+          <View
+            style={{
+              width: 1,
+              height: dividerHeight,
+              backgroundColor: "#CBD5E1",
+              marginHorizontal: dividerMargin,
+            }}
+          />
+
+          {/* Solid Orange POS + Dark Charcoal Restaurant Billing System */}
+          <Image
+            source={require("@/assets/images/pos_flat_wordmark.png")}
+            style={{
+              width: wordmarkWidth,
+              height: wordmarkHeight,
+            }}
+            contentFit="contain"
+          />
+        </>
+      )}
+    </Pressable>
+  );
+};
+
+// Backwards compatibility alias for QSButton
+const QSButton: React.FC<{
+  onPress?: () => void;
+  size?: number;
+  disabled?: boolean;
+}> = ({ onPress, size = 36 }) => (
+  <POSBrand onPress={onPress} compact={size < 36} />
+);
 
 // --- ROTATING SYNC ICON COMPONENT ---
 const RotatingSyncIcon = ({ size = 16, color = "#3b82f6" }: { size?: number; color?: string }) => {
@@ -496,7 +629,11 @@ const TableItemComponent = React.memo(
     backgroundTheme?: string;
   }) => {
     // 🚀 O(1) Store Subscription: Only re-renders when THIS table changes
-    const tableData = useTableStatusStore((state) => state.tableMap[tableId]);
+    const cleanId = String(tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+    const tableData = useTableStatusStore((state) =>
+      state.tableMap[cleanId] ||
+      state.tables.find(t => String(t.tableNo) === String(item.label) && t.section === getSectionFromDiningSection(item.DiningSection))
+    );
 
     // Subscribe to terminal payment session — re-renders only when this table's session changes
     const terminalStatus = useTerminalPaymentStore(
@@ -517,16 +654,22 @@ const TableItemComponent = React.memo(
       : Number(item.Status);
 
     const billAmount =
-      tableData?.totalAmount !== undefined
-        ? tableData.totalAmount
-        : Number(item.totalAmount) || 0;
+      status === 0 || tableData?.status === "EMPTY"
+        ? 0
+        : (tableData?.totalAmount !== undefined
+          ? tableData.totalAmount
+          : Number(item.totalAmount) || 0);
+
     const rawStartTime =
-      tableData?.startTime ||
-      (item.StartTime
-        ? typeof item.StartTime === "string"
-          ? parseDatabaseDate(item.StartTime).getTime()
-          : item.StartTime
-        : 0);
+      status === 0 || tableData?.status === "EMPTY"
+        ? 0
+        : (tableData?.startTime ||
+          (item.StartTime
+            ? typeof item.StartTime === "string"
+              ? parseDatabaseDate(item.StartTime).getTime()
+              : item.StartTime
+            : 0));
+
     const isOvertime =
       status !== 0 &&
       (tableData?.isHoldOvertime ||
@@ -540,7 +683,7 @@ const TableItemComponent = React.memo(
       ui = getStatusUI(4, item.DiningSection);
     }
 
-    // 🌹 QR PAID: entryStatus='q' + paymentStatus=1 → Rose card + "Paid" label
+    // 🌹 QR PAID: ONLY if entryStatus='q' AND paymentStatus=1 AND table is actively occupied (status !== 0)
     const rawEntryStatus =
       (tableData?.entryStatus !== undefined && tableData?.entryStatus !== null)
         ? tableData.entryStatus
@@ -549,7 +692,7 @@ const TableItemComponent = React.memo(
       (tableData as any)?.paymentStatus !== undefined
         ? (tableData as any).paymentStatus
         : item.paymentStatus;
-    const isPaid = rawEntryStatus === "q" && Number(rawPaymentStatus) === 1;
+    const isPaid = status !== 0 && rawEntryStatus === "q" && Number(rawPaymentStatus) === 1;
 
     if (isPaid) {
       ui = { text: "PAID", color: "#f43f5e", lightBg: "#fff1f2" };
@@ -617,14 +760,14 @@ const TableItemComponent = React.memo(
     const cx = isAbsoluteLayout ? tableW / 2 : itemSize / 2;
     const cy = isAbsoluteLayout ? tableH / 2 : itemSize / 2;
 
-    // Dynamically adjust chair size based on seat density to prevent overlap
-    let chairSize = Math.max(10, itemSize * 0.09);
+    // Chair size — bigger base so they're clearly visible
+    let chairSize = Math.max(16, itemSize * 0.13);
     if (seatsCount > 10) {
-      chairSize = Math.max(5, chairSize * (10 / seatsCount) * 1.5);
+      chairSize = Math.max(10, chairSize * (10 / seatsCount) * 1.4);
     }
-    
-    const offset = 4; // elegant gap between table and chairs
-    
+
+    const offset = 5; // gap between table edge and chair
+
     // Override AVAILABLE colors for premium beige look matching reference
     let activeColor = status === 0 ? "#D1C7BD" : ui.color;
     let activeBg = status === 0 ? "#FAF8F5" : ui.lightBg;
@@ -662,7 +805,7 @@ const TableItemComponent = React.memo(
         }
       }
     }
-    
+
     // Label color mapping for high-readability text
     if (backgroundTheme === "light") {
       labelColor = "#000000";
@@ -696,12 +839,12 @@ const TableItemComponent = React.memo(
           const angle = (i * 2 * Math.PI) / seatsCount - Math.PI / 2; // start from top
           const x = cx + (rx + radiusOffset) * Math.cos(angle) - chairSize / 2;
           const y = cy + (ry + radiusOffset) * Math.sin(angle) - chairSize / 2;
-          
+
           // Rotation so backrest (top border) faces outwards
           const rotationAngle = angle + Math.PI / 2;
-          chairPositions.push({ 
-            x, 
-            y, 
+          chairPositions.push({
+            x,
+            y,
             rotate: `${rotationAngle}rad`,
             backrestStyle: { top: 0, left: 0, right: 0, height: 2.2, borderTopLeftRadius: 1.5, borderTopRightRadius: 1.5 }
           });
@@ -725,45 +868,29 @@ const TableItemComponent = React.memo(
           rightCount = base;
         }
 
-        // Top chairs (backrest is on the top)
+        // Top chairs — backrest faces UP (away from table), no rotation
         for (let i = 0; i < topCount; i++) {
           const x = tx + (i + 0.5) * (tableW / topCount) - chairSize / 2;
           const y = ty - chairSize - offset;
-          chairPositions.push({ 
-            x, 
-            y, 
-            backrestStyle: { top: 0, left: 0, right: 0, height: 2.2, borderTopLeftRadius: 1.5, borderTopRightRadius: 1.5 } 
-          });
+          chairPositions.push({ x, y });
         }
-        // Bottom chairs (backrest is on the bottom)
+        // Bottom chairs — backrest faces DOWN (away from table)
         for (let i = 0; i < bottomCount; i++) {
           const x = tx + (i + 0.5) * (tableW / bottomCount) - chairSize / 2;
           const y = ty + tableH + offset;
-          chairPositions.push({ 
-            x, 
-            y, 
-            backrestStyle: { bottom: 0, left: 0, right: 0, height: 2.2, borderBottomLeftRadius: 1.5, borderBottomRightRadius: 1.5 } 
-          });
+          chairPositions.push({ x, y, rotate: '180deg' });
         }
-        // Left chairs (backrest is on the left)
+        // Left chairs — backrest faces LEFT (away from table)
         for (let i = 0; i < leftCount; i++) {
           const x = tx - chairSize - offset;
           const y = ty + (i + 0.5) * (tableH / leftCount) - chairSize / 2;
-          chairPositions.push({ 
-            x, 
-            y, 
-            backrestStyle: { left: 0, top: 0, bottom: 0, width: 2.2, borderTopLeftRadius: 1.5, borderBottomLeftRadius: 1.5 } 
-          });
+          chairPositions.push({ x, y, rotate: '-90deg' });
         }
-        // Right chairs (backrest is on the right)
+        // Right chairs — backrest faces RIGHT (away from table)
         for (let i = 0; i < rightCount; i++) {
           const x = tx + tableW + offset;
           const y = ty + (i + 0.5) * (tableH / rightCount) - chairSize / 2;
-          chairPositions.push({ 
-            x, 
-            y, 
-            backrestStyle: { right: 0, top: 0, bottom: 0, width: 2.2, borderTopRightRadius: 1.5, borderBottomRightRadius: 1.5 } 
-          });
+          chairPositions.push({ x, y, rotate: '90deg' });
         }
       }
     }
@@ -887,10 +1014,8 @@ const TableItemComponent = React.memo(
             </View>
           )}
 
-          {/* 🚀 QR ORDER INDICATOR (QR badge) */}
-          {((tableData?.entryStatus !== undefined && tableData?.entryStatus !== null)
-            ? tableData.entryStatus
-            : item.entryStatus) === "q" &&
+          {/* 🚀 QR / KIOSK ORDER INDICATOR */}
+          {String(rawEntryStatus || "").trim().toLowerCase() === "q" &&
             status !== 0 && (
               <View style={styles.qrBadge}>
                 <Ionicons
@@ -900,13 +1025,23 @@ const TableItemComponent = React.memo(
                 />
               </View>
             )}
+          {String(rawEntryStatus || "").trim().toUpperCase() === "K" &&
+            status !== 0 && (
+              <View style={styles.qrBadge}>
+                <MaterialIcons
+                  name="touch-app"
+                  size={Math.max(14, itemSize * 0.18)}
+                  color={ui.color}
+                />
+              </View>
+            )}
 
           <Text
             style={[
               styles.tableNumber,
-              { 
-                fontSize: numberFont, 
-                color: "#000000", 
+              {
+                fontSize: numberFont,
+                color: "#000000",
                 fontWeight: "900"
               },
             ]}
@@ -919,8 +1054,8 @@ const TableItemComponent = React.memo(
               <View
                 style={[
                   styles.statusChip,
-                  { 
-                    backgroundColor: activeBg, 
+                  {
+                    backgroundColor: activeBg,
                     borderColor: activeColor,
                     paddingHorizontal: 4,
                     paddingVertical: 2,
@@ -947,9 +1082,9 @@ const TableItemComponent = React.memo(
                       <Ionicons name="time-outline" size={smallFont - 1} color={textColor} /> {timeText}
                     </Text>
                   ) : null}
-                  {billAmount > 0 && (
+                  {billAmount >= 0 && (
                     <Text style={[styles.billText, { fontSize: smallFont + 1, color: textColor, fontWeight: "800" }]}>
-                      ${billAmount.toFixed(2)}
+                      {(useCompanySettingsStore.getState().settings.currencySymbol || "$")}{billAmount.toFixed(2)}
                     </Text>
                   )}
                 </View>
@@ -1001,296 +1136,54 @@ const TableItemComponent = React.memo(
         ]}
         onPress={() => onPress(item, tableData)}
       >
-        {/* Render Chairs */}
-        {chairPositions.map((pos, idx) => {
-          const transform = pos.rotate ? [{ rotate: pos.rotate }] : undefined;
-          const statusChairBorder = status === 0 ? "#9a6a38" : chairColor;
-          return (
-            <View
-              key={`chair-${idx}`}
-              style={{
-                position: "absolute",
-                left: pos.x,
-                top: pos.y,
-                width: chairSize,
-                height: chairSize * 1.25,
-                transform,
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
-              {/* Chair back */}
-              <LinearGradient
-                colors={["#637b60", "#526c4f", "#465d43"]}
-                locations={[0, 0.60, 1.0]}
-                style={{
-                  position: "absolute",
-                  left: 1,
-                  right: 1,
-                  top: 0,
-                  height: "45%",
-                  borderWidth: 1,
-                  borderColor: statusChairBorder,
-                  borderTopLeftRadius: chairSize / 4,
-                  borderTopRightRadius: chairSize / 4,
-                }}
-              />
-              {/* Chair seat */}
-              <View
-                style={{
-                  position: "absolute",
-                  left: 2.2,
-                  right: 2.2,
-                  top: "35%",
-                  bottom: 0,
-                  backgroundColor: "#536d50",
-                  borderWidth: 1,
-                  borderColor: statusChairBorder,
-                  borderBottomLeftRadius: chairSize / 5,
-                  borderBottomRightRadius: chairSize / 5,
-                  borderTopLeftRadius: chairSize / 8,
-                  borderTopRightRadius: chairSize / 8,
-                  justifyContent: "center",
-                  alignItems: "center",
-                }}
-              >
-                <Text style={{ fontFamily: Fonts.bold, fontSize: chairSize * 0.35, color: "#fffeb0" }}>
-                  {idx + 1}
-                </Text>
-              </View>
-            </View>
-          );
-        })}
+        {/* ── Shared FloorPlanTable: table body + chairs ── */}
+        <FloorPlanTable
+          tableW={tableW}
+          tableH={tableH}
+          borderRadius={borderRadius}
+          seatsCount={seatsCount}
+          status={status}
+          activeColor={activeColor}
+          activeBg={activeBg}
+          labelColor={labelColor}
+          textColor={textColor}
+          label={item.label}
+          uiText={ui.text}
+          paxCount={seatsCount}
+          timeText={timeText}
+          billAmount={billAmount}
+          customerName={tableData?.customerName}
+          lockedByName={tableData?.lockedByName}
+          chairSize={chairSize}
+          chairPositions={chairPositions}
+          tx={tx}
+          ty={ty}
+          smallFont={smallFont}
+          numberFont={numberFont}
+          itemSize={itemSize}
+        />
 
-        {/* Clock/Timer Overlay Badge */}
-        {status > 0 && (
-          <View style={{
-            position: "absolute",
-            top: ty - 6,
-            left: tx + tableW / 2 - 7,
-            width: 14,
-            height: 14,
-            borderRadius: 7,
-            backgroundColor: "#FFFFFF",
-            borderWidth: 1.2,
-            borderColor: activeColor,
-            justifyContent: "center",
-            alignItems: "center",
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 1 },
-            shadowOpacity: 0.15,
-            shadowRadius: 1.5,
-            elevation: 3,
-            zIndex: 99,
-          }}>
-            <Ionicons name="time" size={9} color={activeColor} />
-          </View>
-        )}
 
-        {/* Render Table Body */}
-        <View
-          style={{
-            position: "absolute",
-            left: tx,
-            top: ty,
-            width: tableW,
-            height: tableH,
-            borderRadius,
-            borderColor: status === 0 ? "#99652f" : activeColor,
-            borderWidth: 2.2,
-            overflow: "hidden",
-            backgroundColor: "#b77d3d",
-            ...Platform.select({
-              ios: { shadowColor: "#000000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 3 },
-              android: { elevation: 2 },
-              web: { boxShadow: `0 3px 6px rgba(0,0,0,0.16)` } as any,
-            }),
-          }}
-        >
-          <LinearGradient
-            colors={["#d9a866", "#c99452", "#b77d3d"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            locations={[0, 0.45, 1.0]}
-            style={{
-              flex: 1,
-              width: "100%",
-              height: "100%",
-              padding: 2,
-              justifyContent: "center",
-              alignItems: "center",
+        {/* 🟢 LIVE TERMINAL INDICATOR: top-left spinner for processing, circular red error badge when cancelled/failed */}
+        {terminalStatus && terminalStatus !== "idle" && (
+          <TouchableOpacity
+            style={[
+              styles.terminalProcessingBadge,
+              (terminalStatus === "cancelled" || terminalStatus === "failed") &&
+              styles.terminalErrorBadge,
+            ]}
+            onPress={(e) => {
+              e.stopPropagation();
+              useTerminalPaymentStore.getState().clearSession(tableId);
             }}
           >
-            {/* Inner table margin line for craftsmanship style */}
-            <View style={{
-              flex: 1,
-              width: "100%",
-              height: "100%",
-              borderRadius: Math.max(0, borderRadius - 2),
-              borderWidth: 1,
-              borderColor: status === 0 ? "rgba(163, 117, 78, 0.25)" : "rgba(255, 255, 255, 0.4)",
-              justifyContent: "center",
-              alignItems: "center",
-              position: "relative",
-            }}>
-              {/* 🚀 HOLD OVERTIME INDICATOR (H) */}
-              {status === 3 && !!tableData?.isHoldOvertime && (
-                <View style={styles.holdOvertimeBadge}>
-                  <MaterialCommunityIcons
-                    name="alpha-h-circle"
-                    size={Math.max(14, Math.min(tableW, tableH) * 0.18)}
-                    color={Theme.primary}
-                  />
-                </View>
-              )}
-
-              {/* 🚀 QR ORDER INDICATOR (QR badge) */}
-              {((tableData?.entryStatus !== undefined && tableData?.entryStatus !== null)
-                ? tableData.entryStatus
-                : item.entryStatus) === "q" &&
-                status !== 0 && (
-                  <View style={styles.qrBadge}>
-                    <Ionicons
-                      name="qr-code"
-                      size={Math.max(14, Math.min(tableW, tableH) * 0.18)}
-                      color={ui.color}
-                    />
-                  </View>
-                )}
-          <Text
-            style={[
-              styles.tableNumber,
-              { 
-                fontSize: Math.max(12, numberFont * (tableW / itemSize) * 0.9), 
-                color: "#000000", 
-                marginTop: 0, 
-                marginBottom: 0,
-                fontWeight: "900"
-              },
-            ]}
-          >
-            {item.label}
-          </Text>
-
-          {status !== 0 && (
-            <View style={[styles.tableInfo, { gap: 1 }]}>
-              <View
-                style={[
-                  styles.statusChip,
-                  { 
-                    backgroundColor: activeBg, 
-                    borderColor: activeColor,
-                    paddingHorizontal: 4,
-                    paddingVertical: 0.5,
-                    borderRadius: 4,
-                    maxWidth: tableW - 8,
-                    marginBottom: 0,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.statusChipText,
-                    { color: activeColor, fontSize: Math.max(7, smallFont * (tableW / itemSize) * 0.8) },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tableData?.customerName ? tableData.customerName : ui.text}
-                </Text>
-              </View>
-
-              {status !== 0 && status !== 5 && (
-                <View style={styles.tableStats}>
-                  {timeText ? (
-                    <Text
-                      style={[
-                        styles.timeText,
-                        { fontSize: Math.max(7, (smallFont - 1) * (tableW / itemSize) * 0.8), color: textColor },
-                      ]}
-                    >
-                      <Ionicons
-                        name="time-outline"
-                        size={Math.max(7, (smallFont - 1) * (tableW / itemSize) * 0.8)}
-                        color={textColor}
-                      />{" "}
-                      {timeText}
-                    </Text>
-                  ) : null}
-                  {billAmount > 0 && (
-                    <Text
-                      style={[
-                        styles.billText,
-                        {
-                          fontSize: Math.max(8, (smallFont + 1) * (tableW / itemSize) * 0.9),
-                          color: textColor,
-                          fontWeight: "800",
-                        },
-                      ]}
-                    >
-                      ${billAmount.toFixed(2)}
-                    </Text>
-                  )}
-                </View>
-              )}
-            </View>
-          )}
-
-          {status === 5 && (
-            <View style={[styles.lockedOverlay, { marginTop: 1, gap: 1 }]}>
-              <Ionicons
-                name="lock-closed"
-                size={Math.max(10, tableW * 0.15)}
-                color={ui.color}
-              />
-              {tableData?.lockedByName ? (
-                <View
-                  style={{
-                    backgroundColor: ui.color,
-                    paddingHorizontal: 4,
-                    paddingVertical: 1,
-                    borderRadius: 3,
-                    maxWidth: tableW - 8,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: Math.max(7, (smallFont - 2) * (tableW / itemSize)),
-                      color: "#FFF",
-                      fontWeight: "bold",
-                    }}
-                    numberOfLines={1}
-                  >
-                    {tableData.lockedByName}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          )}
-            </View>
-          </LinearGradient>
-        </View>
-
-
-          {/* 🟢 LIVE TERMINAL INDICATOR: top-left spinner for processing, circular red error badge when cancelled/failed */}
-          {terminalStatus && terminalStatus !== "idle" && (
-            <TouchableOpacity
-              style={[
-                styles.terminalProcessingBadge,
-                (terminalStatus === "cancelled" || terminalStatus === "failed") &&
-                  styles.terminalErrorBadge,
-              ]}
-              onPress={(e) => {
-                e.stopPropagation();
-                useTerminalPaymentStore.getState().clearSession(tableId);
-              }}
-            >
-              {terminalStatus === "processing" ? (
-                <RotatingSyncIcon size={20} color="#3b82f6" />
-              ) : (
-                <Ionicons name="alert" size={16} color="#ffffff" />
-              )}
-            </TouchableOpacity>
-          )}
+            {terminalStatus === "processing" ? (
+              <RotatingSyncIcon size={20} color="#3b82f6" />
+            ) : (
+              <Ionicons name="alert" size={16} color="#ffffff" />
+            )}
+          </TouchableOpacity>
+        )}
       </TouchableOpacity>
     );
   },
@@ -1374,6 +1267,36 @@ const SECTION_ICONS: Record<string, string> = {
   TAKEAWAY: "bag-handle-outline",
 };
 
+const getResponsiveSectionLabel = (section: string, isMobile: boolean) => {
+  if (isMobile) {
+    switch (section) {
+      case "SECTION_1":
+        return "S-1";
+      case "SECTION_2":
+        return "S-2";
+      case "SECTION_3":
+        return "S-3";
+      case "TAKEAWAY":
+        return "TW";
+      default:
+        return section.replace("SECTION_", "S-").replace("Section ", "S-");
+    }
+  } else {
+    switch (section) {
+      case "SECTION_1":
+        return "SEC-1";
+      case "SECTION_2":
+        return "SEC-2";
+      case "SECTION_3":
+        return "SEC-3";
+      case "TAKEAWAY":
+        return "TW";
+      default:
+        return section.replace("SECTION_", "SEC-").replace("Section ", "SEC-");
+    }
+  }
+};
+
 // Track the last table that was opened with guest details.
 // If the user exits the menu without sending items, we clean this guest data.
 let lastGuestOpenedTable: {
@@ -1386,6 +1309,13 @@ export default function Category() {
   const { width, height } = useWindowDimensions();
   const router = useRouter();
   const [availableWidth, setAvailableWidth] = useState(780);
+  const { settings, fetchSettings } = useGeneralSettingsStore();
+
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchSettings();
+    }, [])
+  );
 
   const onContainerLayout = (event: any) => {
     const { width } = event.nativeEvent.layout;
@@ -1396,7 +1326,36 @@ export default function Category() {
 
   const [backgroundTheme, setBackgroundTheme] = useState("champagne_fizz");
 
-  const [activeTab, setActiveTab] = useState<string>("SECTION_1");
+  const { section: urlSection } = useLocalSearchParams<{ section?: string }>();
+  const orderContext = useOrderContextStore((state) => state.currentOrder);
+  const serviceModeStore = useOrderContextStore((state) => state.serviceMode);
+  const activeSectionStore = useOrderContextStore((state) => state.activeSection);
+  const setActiveSectionStore = useOrderContextStore((state) => state.setActiveSection);
+
+  const effectiveMode = useMemo(() => {
+    if (orderContext?.orderType === "TAKEAWAY" || urlSection === "TAKEAWAY") return "TAKEAWAY";
+    if (orderContext?.orderType === "DINE_IN" || (urlSection && urlSection.startsWith("SECTION_"))) return "DINE_IN";
+    if (serviceModeStore) return serviceModeStore;
+    if (activeSectionStore === "TAKEAWAY") return "TAKEAWAY";
+    return "DINE_IN";
+  }, [orderContext?.orderType, urlSection, serviceModeStore, activeSectionStore]);
+
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    if (urlSection && SECTIONS.includes(urlSection)) return urlSection;
+    return "SECTION_1";
+  });
+
+  // Ensure SEC-1 is always default on fresh mount / page refresh
+  useEffect(() => {
+    if (!urlSection) {
+      setActiveTab("SECTION_1");
+      setActiveSectionStore("SECTION_1");
+    }
+  }, []);
+
+  const visibleSections = useMemo(() => {
+    return SECTIONS;
+  }, []);
 
   const getSectionNum = (tab: string) => {
     if (tab === "TAKEAWAY") return "4";
@@ -1425,9 +1384,12 @@ export default function Category() {
   }, [activeTab]);
 
   const { showToast } = useToast();
-  const { section: urlSection } = useLocalSearchParams<{ section?: string }>();
   const isWindows = Platform.OS === "windows" || (Platform.OS === "web" && typeof navigator !== "undefined" && /win/i.test(navigator.platform || navigator.userAgent));
   const [allTables, setAllTables] = useState<TableItem[]>([]);
+  const allTablesRef = useRef<TableItem[]>([]);
+  useEffect(() => {
+    allTablesRef.current = allTables;
+  }, [allTables]);
   const [loading, setLoading] = useState(true);
   const [isMenuVisible, setIsMenuVisible] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -1439,6 +1401,7 @@ export default function Category() {
   const [isStaffExpanded, setIsStaffExpanded] = useState(false);
   const [isCustomerExpanded, setIsCustomerExpanded] = useState(false);
   const [isReportsExpanded, setIsReportsExpanded] = useState(false);
+  const [isQrExpanded, setIsQrExpanded] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const [isQRModalVisible, setIsQRModalVisible] = useState(false);
@@ -1455,6 +1418,9 @@ export default function Category() {
   const [selectedBusinessDate, setSelectedBusinessDate] = useState<
     string | null
   >(null);
+  const [modalSelectedDate, setModalSelectedDate] = useState<string>(
+    getSingaporeDateString(),
+  );
   const [showBusinessCalendar, setShowBusinessCalendar] = useState(false);
   const [isDayStarted, setIsDayStarted] = useState(false);
   const [activeBusinessDay, setActiveBusinessDay] = useState<string | null>(
@@ -1472,7 +1438,7 @@ export default function Category() {
         }
       })
       .catch((err) => console.log("Error fetching company settings for license:", err));
-  }, []);
+  }, [isMenuVisible]);
 
 
 
@@ -1495,11 +1461,15 @@ export default function Category() {
         setIsDayStarted(true);
         setActiveBusinessDay(data.startDate);
         setSelectedBusinessDate(data.startDate);
+        setModalSelectedDate(data.startDate);
         await AsyncStorage.setItem("selected_business_date", data.startDate);
       } else {
         setIsDayStarted(false);
         setActiveBusinessDay(null);
-        setSelectedBusinessDate(null);
+        const savedDate = await AsyncStorage.getItem("selected_business_date");
+        const defaultDate = savedDate || getSingaporeDateString();
+        setSelectedBusinessDate(defaultDate);
+        setModalSelectedDate(defaultDate);
       }
     } catch (err) {
       console.error("Failed to check active business day:", err);
@@ -1510,14 +1480,25 @@ export default function Category() {
     checkActiveBusinessDay();
   }, []);
 
-  const handleStartDay = async () => {
-    if (!selectedBusinessDate) {
+  const handleStartDay = async (dateOverride?: string): Promise<boolean> => {
+    const todaySingapore = getSingaporeDateString();
+    const targetDate = dateOverride || modalSelectedDate || selectedBusinessDate || todaySingapore;
+    if (!targetDate) {
       showToast({
         type: "warning",
         message: "No Date Selected",
         subtitle: "Please select a date from the calendar first.",
       });
-      return;
+      return false;
+    }
+
+    if (targetDate !== todaySingapore) {
+      showToast({
+        type: "warning",
+        message: "Invalid Business Date",
+        subtitle: "Start Day is only allowed for the present date (today).",
+      });
+      return false;
     }
 
     setIsStartingDay(true);
@@ -1526,29 +1507,33 @@ export default function Category() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          startDate: selectedBusinessDate,
+          startDate: targetDate,
           username: user?.userName || user?.username || "admin",
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        setSelectedBusinessDate(targetDate);
+        setModalSelectedDate(targetDate);
         await AsyncStorage.setItem(
           "selected_business_date",
-          selectedBusinessDate,
+          targetDate,
         );
         setIsDayStarted(true);
-        setActiveBusinessDay(selectedBusinessDate);
+        setActiveBusinessDay(targetDate);
         showToast({
           type: "success",
           message: "Day Started",
-          subtitle: `Business day successfully started for ${formatDateToDMY(selectedBusinessDate)}.`,
+          subtitle: `Business day successfully started for ${formatDateToDMY(targetDate)}.`,
         });
+        return true;
       } else {
         showToast({
           type: "error",
           message: "Day Start Failed",
           subtitle: data.error || "Could not start business day.",
         });
+        return false;
       }
     } catch (err) {
       console.error("Failed to start day:", err);
@@ -1557,6 +1542,7 @@ export default function Category() {
         message: "Network Error",
         subtitle: "Failed to connect to the server.",
       });
+      return false;
     } finally {
       setIsStartingDay(false);
     }
@@ -1567,6 +1553,241 @@ export default function Category() {
     const parts = dateStr.split("-");
     if (parts.length !== 3) return dateStr;
     return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  };
+
+  const formatDateToDotDMY = (dateStr: string) => {
+    if (!dateStr) return "";
+    const parts = dateStr.split("-");
+    if (parts.length !== 3) return dateStr;
+    return `${parts[2]}.${parts[1]}.${parts[0]}`;
+  };
+
+  const BusinessDatePill: React.FC<{
+    date: string | null;
+    isDayStarted: boolean;
+    isStartingDay?: boolean;
+    onPress: () => void;
+    compact?: boolean;
+  }> = ({ date, isDayStarted, isStartingDay = false, onPress, compact = false }) => {
+    const displayDate = date
+      ? formatDateToDotDMY(date)
+      : formatDateToDotDMY(getSingaporeDateString());
+
+    return (
+      <TouchableOpacity
+        activeOpacity={isDayStarted ? 0.9 : 0.75}
+        onPress={onPress}
+        style={[
+          {
+            backgroundColor: "#FFFFFF",
+            borderRadius: 24,
+            borderWidth: 1,
+            borderColor: "#E5E9F0",
+            flexDirection: "row",
+            alignItems: "center",
+            paddingLeft: compact ? 4 : 6,
+            paddingRight: compact ? 6 : 10,
+            paddingVertical: compact ? 3.5 : 5,
+            marginHorizontal: compact ? 0 : 6,
+            shadowColor: "#94A3B8",
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.16,
+            shadowRadius: 5,
+            elevation: 3,
+            ...(Platform.OS === "web"
+              ? {
+                  boxShadow:
+                    "0 2px 8px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03), inset 0 1px 1px rgba(255, 255, 255, 0.8)",
+                  cursor: isDayStarted ? "default" : "pointer",
+                  transition: "all 0.15s ease",
+                }
+              : {}),
+          } as any,
+        ]}
+      >
+        {/* Left: Neumorphic Inset Well with Centered Orange Gradient Square */}
+        <View
+          style={{
+            width: compact ? 34 : 40,
+            height: compact ? 34 : 40,
+            borderRadius: compact ? 12 : 14,
+            backgroundColor: "#F1F4F9",
+            justifyContent: "center",
+            alignItems: "center",
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 1 },
+            shadowOpacity: 0.08,
+            shadowRadius: 3,
+            elevation: 1,
+            ...(Platform.OS === "web"
+              ? {
+                  boxShadow:
+                    "inset 0 2px 4px rgba(0, 0, 0, 0.08), inset 0 -1px 2px rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0,0,0,0.03)",
+                }
+              : {}),
+          } as any}
+        >
+          <View
+            style={{
+              shadowColor: "#FF5900",
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.35,
+              shadowRadius: 5,
+              elevation: 4,
+              borderRadius: compact ? 8 : 10,
+              overflow: "hidden",
+              ...(Platform.OS === "web"
+                ? {
+                    boxShadow: "0 3px 8px rgba(255, 89, 0, 0.38)",
+                  }
+                : {}),
+            } as any}
+          >
+            <LinearGradient
+              colors={["#FF9526", "#FF5900"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{
+                width: compact ? 26 : 30,
+                height: compact ? 26 : 30,
+                borderRadius: compact ? 8 : 10,
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <Ionicons
+                name="calendar"
+                size={compact ? 15 : 17}
+                color="#FFFFFF"
+              />
+            </LinearGradient>
+          </View>
+        </View>
+
+        {/* Middle: Business Date in Bold Dark Navy Text (shown only when day is started) */}
+        {isDayStarted ? (
+          <>
+            <Text
+              style={{
+                fontFamily: Fonts.bold,
+                fontSize: compact ? 12 : 14.5,
+                color: "#0F172A",
+                letterSpacing: 0.2,
+                marginLeft: compact ? 5 : 8,
+                marginRight: compact ? 5 : 9,
+              }}
+            >
+              {displayDate}
+            </Text>
+
+            {/* Thin, Light-Grey Vertical Divider */}
+            <View
+              style={{
+                width: 1,
+                height: compact ? 14 : 19,
+                backgroundColor: "#E2E8F0",
+                marginRight: compact ? 5 : 9,
+              }}
+            />
+          </>
+        ) : (
+          <View style={{ width: compact ? 6 : 8 }} />
+        )}
+
+        {/* Right: Status Badge */}
+        {isStartingDay ? (
+          <View
+            style={{
+              backgroundColor: "#E8FDF0",
+              borderWidth: 1,
+              borderColor: "#A7F3D0",
+              borderRadius: compact ? 12 : 14,
+              paddingHorizontal: compact ? 5 : 9,
+              paddingVertical: compact ? 2 : 3.5,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: compact ? 3 : 4,
+            }}
+          >
+            <ActivityIndicator
+              size="small"
+              color="#059669"
+              style={{ transform: [{ scale: compact ? 0.6 : 0.65 }] }}
+            />
+            <Text
+              style={{
+                fontFamily: Fonts.bold,
+                fontSize: compact ? 9.5 : 11.5,
+                color: "#059669",
+                letterSpacing: 0.1,
+              }}
+            >
+              Starting...
+            </Text>
+          </View>
+        ) : isDayStarted ? (
+          <View
+            style={{
+              backgroundColor: "#E8FDF0",
+              borderWidth: 1,
+              borderColor: "#A7F3D0",
+              borderRadius: compact ? 12 : 14,
+              paddingHorizontal: compact ? 5 : 9,
+              paddingVertical: compact ? 2 : 3.5,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: compact ? 3 : 4,
+            }}
+          >
+            <Ionicons
+              name="checkmark-circle"
+              size={compact ? 12.5 : 16}
+              color="#10B981"
+            />
+            <Text
+              style={{
+                fontFamily: Fonts.bold,
+                fontSize: compact ? 9.5 : 12,
+                color: "#059669",
+                letterSpacing: 0.1,
+              }}
+            >
+              Day Started
+            </Text>
+          </View>
+        ) : (
+          <View
+            style={{
+              backgroundColor: "#FFF7ED",
+              borderWidth: 1,
+              borderColor: "#FED7AA",
+              borderRadius: compact ? 12 : 14,
+              paddingHorizontal: compact ? 5 : 9,
+              paddingVertical: compact ? 2 : 3.5,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: compact ? 3 : 4,
+            }}
+          >
+            <Ionicons
+              name="play-circle"
+              size={compact ? 12.5 : 16}
+              color="#EA580C"
+            />
+            <Text
+              style={{
+                fontFamily: Fonts.bold,
+                fontSize: compact ? 9.5 : 12,
+                color: "#EA580C",
+                letterSpacing: 0.1,
+              }}
+            >
+              Start Day
+            </Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    );
   };
 
   // Removed global 'tables' selector for performance
@@ -1821,21 +2042,119 @@ export default function Category() {
     }, []),
   );
 
-  // --- Real-time Sync (Polling every 120s as backup) ---
+  // --- Real-time Sync (Polling every 15s as backup) ---
   useEffect(() => {
     const interval = setInterval(() => {
       fetchTables();
-    }, 120000);
+    }, 15000);
     return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
-    socket.on("table_config_updated", () => {
+    const handleTableConfigUpdated = () => {
       fetchTables();
       loadBackgroundTheme();
-    });
+    };
+
+    const handleTableStatusUpdated = (data: any) => {
+      if (!data) return;
+      const cleanTableId = String(data.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+      const cleanTableNo = data.tableNo ? String(data.tableNo).trim().toLowerCase() : "";
+
+      const currentTables = allTablesRef.current || [];
+      const targetTable = currentTables.find((tbl) => {
+        const matchId = tbl.id && String(tbl.id).replace(/^\{|\}$/g, "").trim().toLowerCase() === cleanTableId;
+        const matchNo = cleanTableNo && String(tbl.label).trim().toLowerCase() === cleanTableNo;
+        return matchId || matchNo;
+      });
+
+      if (targetTable) {
+        const rawSec = data.section || targetTable.DiningSection;
+        const secStr = getSectionFromDiningSection(rawSec);
+        const numStatus = data.status !== undefined ? Number(data.status) : targetTable.Status;
+        const mappedStatus = (numStatus === 5 ? "LOCKED" : (numStatus === 1 || numStatus === 4) ? "SENT" : numStatus === 2 ? "BILL_REQUESTED" : numStatus === 3 ? "HOLD" : "EMPTY");
+        useTableStatusStore.getState().updateTableStatus(
+          targetTable.id,
+          secStr,
+          targetTable.label,
+          (data.currentOrderId !== undefined ? data.currentOrderId : targetTable.currentOrderId) || "SYNC",
+          mappedStatus as any,
+          data.startTime || (numStatus === 0 ? 0 : undefined),
+          data.lockedByName,
+          data.totalAmount !== undefined ? Number(data.totalAmount) : targetTable.totalAmount,
+          false,
+          false,
+          data.modifiedOn || data.ModifiedOn,
+          data.entryStatus !== undefined ? (data.entryStatus || undefined) : (numStatus === 0 ? undefined : targetTable.entryStatus),
+          data.customerName !== undefined ? (data.customerName || undefined) : (numStatus === 0 ? undefined : targetTable.customerName),
+          data.pax !== undefined ? Number(data.pax) : (numStatus === 0 ? undefined : targetTable.pax),
+          data.paymentStatus !== undefined && data.paymentStatus !== null ? Number(data.paymentStatus) : (numStatus === 0 ? 0 : targetTable.paymentStatus)
+        );
+      }
+
+      setAllTables((prev) =>
+        prev.map((tbl) => {
+          const matchId = tbl.id && String(tbl.id).replace(/^\{|\}$/g, "").trim().toLowerCase() === cleanTableId;
+          const matchNo = cleanTableNo && String(tbl.label).trim().toLowerCase() === cleanTableNo;
+          if (matchId || matchNo) {
+            const numStatus = data.status !== undefined ? Number(data.status) : tbl.Status;
+            return {
+              ...tbl,
+              Status: numStatus,
+              totalAmount: data.totalAmount !== undefined ? Number(data.totalAmount) : tbl.totalAmount,
+              entryStatus: data.entryStatus !== undefined ? data.entryStatus : (numStatus === 0 ? null : tbl.entryStatus),
+              paymentStatus: data.paymentStatus !== undefined && data.paymentStatus !== null ? Number(data.paymentStatus) : (numStatus === 0 ? 0 : tbl.paymentStatus),
+              currentOrderId: data.currentOrderId !== undefined ? data.currentOrderId : (numStatus === 0 ? null : tbl.currentOrderId),
+              customerName: data.customerName !== undefined ? data.customerName : (numStatus === 0 ? null : tbl.customerName),
+              pax: data.pax !== undefined ? data.pax : (numStatus === 0 ? null : tbl.pax),
+            };
+          }
+          return tbl;
+        })
+      );
+    };
+
+    const handleQrPaymentConfirmed = (data: any) => {
+      if (!data) return;
+      const cleanTableId = String(data.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+      const cleanTableNo = data.tableNo ? String(data.tableNo).trim().toLowerCase() : "";
+
+      setAllTables((prev) =>
+        prev.map((tbl) => {
+          const matchId = tbl.id && String(tbl.id).replace(/^\{|\}$/g, "").trim().toLowerCase() === cleanTableId;
+          const matchNo = cleanTableNo && String(tbl.label).trim().toLowerCase() === cleanTableNo;
+          if (matchId || matchNo) {
+            return {
+              ...tbl,
+              paymentStatus: 1,
+              entryStatus: data.entryStatus || tbl.entryStatus || 'q',
+            };
+          }
+          return tbl;
+        })
+      );
+    };
+
+    const handleTablesUpdated = () => {
+      fetchTables();
+    };
+
+    const handleSettlementUpdate = () => {
+      checkActiveBusinessDay();
+    };
+
+    socket.on("table_config_updated", handleTableConfigUpdated);
+    socket.on("table_status_updated", handleTableStatusUpdated);
+    socket.on("qr_payment_confirmed", handleQrPaymentConfirmed);
+    socket.on("tables_updated", handleTablesUpdated);
+    socket.on("settlement_updated", handleSettlementUpdate);
+
     return () => {
-      socket.off("table_config_updated");
+      socket.off("table_config_updated", handleTableConfigUpdated);
+      socket.off("table_status_updated", handleTableStatusUpdated);
+      socket.off("qr_payment_confirmed", handleQrPaymentConfirmed);
+      socket.off("tables_updated", handleTablesUpdated);
+      socket.off("settlement_updated", handleSettlementUpdate);
     };
   }, []);
 
@@ -1908,7 +2227,9 @@ export default function Category() {
               t.TableType === uniqueTables[i].TableType &&
               t.Status === uniqueTables[i].Status &&
               t.Seats === uniqueTables[i].Seats &&
-              t.totalAmount === uniqueTables[i].totalAmount
+              t.totalAmount === uniqueTables[i].totalAmount &&
+              t.paymentStatus === uniqueTables[i].paymentStatus &&
+              t.entryStatus === uniqueTables[i].entryStatus
           );
           return isSame ? prev : uniqueTables;
         });
@@ -2034,13 +2355,7 @@ export default function Category() {
   // Individual TableItemComponents now subscribe to their own status.
 
   const currentTables = useMemo(() => {
-    const filtered = allTables.filter((table: TableItem) => {
-      if (activeTab === "TAKEAWAY") return table.DiningSection === 4;
-      else if (activeTab === "SECTION_1") return table.DiningSection === 1;
-      else if (activeTab === "SECTION_2") return table.DiningSection === 2;
-      else if (activeTab === "SECTION_3") return table.DiningSection === 3;
-      return false;
-    });
+    const filtered = getSectionTables(activeTab, allTables);
 
     return [...filtered].sort((a, b) => {
       const aLocked = a.Status === 5;
@@ -2069,7 +2384,7 @@ export default function Category() {
   // 🚀 Optimized Occupied Count: Only re-renders when the count changes
   const occupiedCount = useTableStatusStore(
     (state) =>
-      Object.values(state.tableMap).filter(
+      state.tables.filter(
         (t) => t.status !== "EMPTY" && t.status !== 0,
       ).length,
   );
@@ -2175,18 +2490,27 @@ export default function Category() {
         // fetchTables();
         const targetTable = allTables.find((t) => t.id === id);
         if (targetTable) {
-          const section = getSectionFromDiningSection(
-            targetTable.DiningSection,
+          const isTakeaway = isTWTable(targetTable) || targetTable.DiningSection === 4 || activeTab === "TAKEAWAY";
+          const section = isTakeaway ? "TAKEAWAY" : getSectionFromDiningSection(targetTable.DiningSection);
+          setOrderContext(
+            isTakeaway
+              ? {
+                  orderType: "TAKEAWAY",
+                  section: "TAKEAWAY",
+                  takeawayNo: targetTable.label,
+                  tableId: id,
+                }
+              : {
+                  orderType: "DINE_IN",
+                  section: section,
+                  tableNo: targetTable.label,
+                  tableId: id,
+                }
           );
-          setOrderContext({
-            orderType: "DINE_IN",
-            section: section,
-            tableNo: targetTable.label,
-            tableId: id,
-          });
           if (checkoutFlowEnabled) {
+            const checkoutSection = section; // section is already computed above
             clearOrderContext();
-            router.replace("/(tabs)/category");
+            router.replace({ pathname: "/(tabs)/category", params: { section: checkoutSection } });
           } else {
             router.push("/payment");
           }
@@ -2245,9 +2569,9 @@ export default function Category() {
 
   const handleTablePress = React.useCallback(
     async (item: TableItem, tableData: any, isCheckoutAction?: boolean) => {
-      // Check if user license is expired
+      // Check if user license is expired (skip for waiter)
       const userLicenseToDate = user?.licenseToDate || companyInfo?.LicenseToDate;
-      if (userLicenseToDate) {
+      if (user?.role !== "WAITER" && userLicenseToDate) {
         const today = new Date();
         const licDate = new Date(userLicenseToDate);
         today.setHours(0, 0, 0, 0);
@@ -2313,6 +2637,8 @@ export default function Category() {
         return;
       }
 
+      const isTakeawayTable = isTWTable(item) || item.DiningSection === 4 || activeTab === "TAKEAWAY";
+
       // 🚀 RESTORE FLOW: If there is a live terminal session for this table, bypass all
       // popups and route directly to /payment so staff can monitor the ongoing transaction.
       const activeTerminalSession = useTerminalPaymentStore.getState().getSession(item.id);
@@ -2322,13 +2648,22 @@ export default function Category() {
         (activeTerminalSession && (activeTerminalSession.status === "processing" || activeTerminalSession.status === "cancelled" || activeTerminalSession.status === "failed")) ||
         isSplitPersisted
       ) {
-        const section = getSectionFromDiningSection(item.DiningSection);
-        setOrderContext({
-          orderType: "DINE_IN",
-          section,
-          tableNo: item.label,
-          tableId: item.id,
-        });
+        const section = isTakeawayTable ? "TAKEAWAY" : getSectionFromDiningSection(item.DiningSection);
+        setOrderContext(
+          isTakeawayTable
+            ? {
+                orderType: "TAKEAWAY",
+                section: "TAKEAWAY",
+                takeawayNo: item.label,
+                tableId: item.id,
+              }
+            : {
+                orderType: "DINE_IN",
+                section,
+                tableNo: item.label,
+                tableId: item.id,
+              }
+        );
         router.push({
           pathname: "/payment",
           params: isSplitPersisted ? { isSplit: "true" } : {},
@@ -2361,13 +2696,22 @@ export default function Category() {
 
       if (status === 1 || status === 2 || status === 3 || status === 4) {
         // For occupied tables, set context and go to summary/menu
-        const section = getSectionFromDiningSection(item.DiningSection);
-        const existingContext: OrderContext = {
-          orderType: "DINE_IN",
-          section: section,
-          tableNo: item.label,
-          tableId: item.id,
-        };
+        const section = isTakeawayTable ? "TAKEAWAY" : getSectionFromDiningSection(item.DiningSection);
+        const existingContext: OrderContext = isTakeawayTable
+          ? {
+              orderType: "TAKEAWAY",
+              section: "TAKEAWAY",
+              takeawayNo: item.label,
+              tableId: item.id,
+              status: status === 2 ? "BILL_REQUESTED" : status === 3 ? "HOLD" : status === 1 ? "SENT" : undefined,
+            }
+          : {
+              orderType: "DINE_IN",
+              section: section,
+              tableNo: item.label,
+              tableId: item.id,
+              status: status === 2 ? "BILL_REQUESTED" : status === 3 ? "HOLD" : status === 1 ? "SENT" : undefined,
+            };
         setOrderContext(existingContext);
         const contextId = getContextId(existingContext);
         if (contextId) {
@@ -2472,18 +2816,23 @@ export default function Category() {
     const status = effectiveStatus;
 
     let newContext: any;
-    if (activeTab !== "TAKEAWAY") {
+    const computedStatus = status === 2 ? "BILL_REQUESTED" : status === 3 ? "HOLD" : status === 1 ? "SENT" : undefined;
+    const isTakeaway = isTWTable(item) || item.DiningSection === 4 || activeTab === "TAKEAWAY";
+    if (!isTakeaway) {
       newContext = {
         orderType: "DINE_IN" as const,
         section: activeTab,
         tableNo: item.label,
         tableId: item.id,
+        status: computedStatus,
       };
     } else {
       newContext = {
         orderType: "TAKEAWAY" as const,
+        section: "TAKEAWAY",
         takeawayNo: item.label,
         tableId: item.id,
+        status: computedStatus,
       };
     }
 
@@ -2813,175 +3162,121 @@ export default function Category() {
       </SafeAreaView>
     );
   }
+  const renderLicenseSection = () => {
+    if (user?.role === "WAITER") {
+      return null;
+    }
+    const fromDateStr = user?.licenseFromDate || companyInfo?.LicenseFromDate;
+    const toDateStr = user?.licenseToDate || companyInfo?.LicenseToDate;
+    const fromDate = fromDateStr ? String(fromDateStr).split("T")[0] : "2026-06-01";
+    const toDate = toDateStr ? String(toDateStr).split("T")[0] : "2028-07-28";
+    const isExpired = toDateStr ? new Date(toDateStr).getTime() < Date.now() : false;
 
-  const renderLicenseView = (isFloating: boolean) => {
-    if (!companyInfo) return null;
-
-    const fromDate = (user?.licenseFromDate || companyInfo.LicenseFromDate)
-      ? (user?.licenseFromDate || companyInfo.LicenseFromDate).split("T")[0]
-      : "N/A";
-    const toDate = (user?.licenseToDate || companyInfo.LicenseToDate)
-      ? (user?.licenseToDate || companyInfo.LicenseToDate).split("T")[0]
-      : "N/A";
-
-    const hasLicense = (user?.licenseFromDate || user?.licenseToDate || companyInfo.LicenseFromDate || companyInfo.LicenseToDate);
+    const companyName = companyInfo?.CompanyName || "My Restaurant";
+    const address = companyInfo?.Address || "123 ABC SINGAPORE";
 
     return (
-      <View style={isFloating ? {
-        position: "absolute",
-        bottom: isWindows ? 16 : Math.max(insets.bottom, 16) + 24,
-        left: Math.max(insets.left, 16) + 8,
-        backgroundColor: "transparent",
-        pointerEvents: "none",
-        zIndex: 9999,
-      } : {
-        paddingHorizontal: PADDING,
-        paddingTop: 16,
-        paddingBottom: Math.max(insets.bottom + 24, 36),
-        alignItems: "flex-start",
-        justifyContent: "center",
-        marginTop: 12,
-      }}>
-        <LinearGradient
-          colors={["#FFFFFF", "#F8FAFC"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            borderRadius: 16,
-            padding: 12,
-            borderWidth: 1,
-            borderColor: "#E2E8F0",
-            maxWidth: 380,
-            width: isFloating ? 320 : "100%",
-            gap: 12,
-            shadowColor: "#6366F1",
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.04,
-            shadowRadius: 6,
-            elevation: 1,
-          }}
-        >
-          {companyInfo.CompanyLogoUrl ? (
-            <View style={{
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: "#E2E8F0",
-              padding: 2,
-              backgroundColor: "#FFFFFF",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 1 },
-              shadowOpacity: 0.03,
-              shadowRadius: 1,
-              elevation: 1,
-            }}>
-              <Image
-                source={{ uri: companyInfo.CompanyLogoUrl }}
-                style={{ width: 46, height: 46, borderRadius: 8 }}
-                contentFit="contain"
-              />
-            </View>
-          ) : (
-            <LinearGradient
-              colors={["#EEF2FF", "#E0E7FF"]}
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 10,
-                alignItems: "center",
-                justifyContent: "center",
-                borderWidth: 1,
-                borderColor: "#E0E7FF",
-              }}
-            >
-              <Ionicons name="storefront" size={22} color="#4F46E5" />
-            </LinearGradient>
-          )}
+      <LinearGradient
+        colors={["#FF7A00", "#FFA959", "#FED7AA", "#FF7A00"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.licCardWrapperGradient}
+      >
+        <View style={styles.licCardInnerWhite}>
+          {/* Subtle warm tint wave in top corner */}
+          <LinearGradient
+            colors={["rgba(255, 122, 0, 0.12)", "rgba(255, 169, 89, 0.04)", "transparent"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.6, y: 0.6 }}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
 
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-              <Text style={{
-                fontFamily: Fonts.bold,
-                fontSize: 14,
-                color: "#1E293B",
-                letterSpacing: 0.1,
-              }}>
-                {companyInfo.CompanyName || "Smart POS"}
-              </Text>
-
-              {hasLicense && (
-                <View style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: "#DCFCE7",
-                  paddingHorizontal: 7,
-                  paddingVertical: 3,
-                  borderRadius: 8,
-                  gap: 3,
-                }}>
-                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#15803D" }} />
-                  <Text style={{
-                    fontFamily: Fonts.bold,
-                    fontSize: 10,
-                    color: "#166534",
-                    textTransform: "uppercase",
-                    letterSpacing: 0.2,
-                  }}>
-                    Active
-                  </Text>
-                </View>
+          {/* Top Row: Logo + Restaurant Info + ACTIVE Badge */}
+          <View style={styles.licTopRow}>
+            <View style={styles.licLogoContainer}>
+              {companyInfo?.CompanyLogoUrl ? (
+                <Image
+                  source={{ uri: companyInfo.CompanyLogoUrl }}
+                  style={styles.licLogoImage}
+                  contentFit="contain"
+                />
+              ) : (
+                <Image
+                  source={require("../../assets/images/logo_pos.png")}
+                  style={styles.licLogoImage}
+                  contentFit="contain"
+                />
               )}
             </View>
 
-            {companyInfo.Address ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Ionicons name="location-outline" size={12} color="#64748B" />
-                <Text style={{
-                  fontFamily: Fonts.medium,
-                  fontSize: 11.5,
-                  color: "#64748B",
-                  flex: 1,
-                }} numberOfLines={1}>
-                  {companyInfo.Address}
+            <View style={styles.licInfoGroup}>
+              <Text style={styles.licTitleText} numberOfLines={1}>
+                {companyName}
+              </Text>
+              <View style={styles.licAddressGroup}>
+                <Ionicons name="location-sharp" size={10} color="#64748B" />
+                <Text style={styles.licAddressText} numberOfLines={1}>
+                  {address}
                 </Text>
               </View>
-            ) : null}
+            </View>
 
-            {hasLicense ? (
-              <View style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                marginTop: 2,
-                backgroundColor: "#F1F5F9",
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 6,
-                alignSelf: "flex-start"
-              }}>
-                <Ionicons name="shield-checkmark" size={13} color="#10B981" />
-                <Text style={{
-                  fontFamily: Fonts.semiBold,
-                  fontSize: 10.5,
-                  color: "#475569",
-                }}>
-                  Valid: <Text style={{ color: "#0F172A", fontFamily: Fonts.bold }}>{fromDate}</Text> to <Text style={{ color: "#0F172A", fontFamily: Fonts.bold }}>{toDate}</Text>
-                </Text>
+            <View
+              style={[
+                styles.licActiveBadge,
+                {
+                  backgroundColor: isExpired ? "#FEE2E2" : "#E8FDF0",
+                  borderColor: isExpired ? "#FCA5A5" : "#A7F3D0",
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.licActiveDot,
+                  { backgroundColor: isExpired ? "#DC2626" : "#16A34A" },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.licActiveText,
+                  { color: isExpired ? "#DC2626" : "#16A34A" },
+                ]}
+              >
+                {isExpired ? "EXPIRED" : "ACTIVE"}
+              </Text>
+            </View>
+          </View>
+
+          {/* Middle Row: Compact Validity Capsule */}
+          <View style={styles.licMiddleCapsule}>
+            <View style={styles.licCapsuleCol}>
+              <Ionicons name="calendar-outline" size={12} color="#FF7A00" />
+              <View>
+                <Text style={styles.licCapsuleSub}>Valid From</Text>
+                <Text style={styles.licCapsuleDate}>{fromDate}</Text>
               </View>
-            ) : null}
+            </View>
 
-            <Text style={{
-              fontFamily: Fonts.medium,
-              fontSize: 9.5,
-              color: "#94A3B8",
-              marginTop: 2,
-            }}>
-              © 2026 UNIPRO. All rights reserved.
+            <Ionicons name="arrow-forward" size={10} color="#CBD5E1" />
+
+            <View style={styles.licCapsuleCol}>
+              <Ionicons name="calendar" size={12} color="#16A34A" />
+              <View>
+                <Text style={styles.licCapsuleSub}>Valid Until</Text>
+                <Text style={styles.licCapsuleDate}>{toDate}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Footer: Copyright */}
+          <View style={styles.licFooterRow}>
+            <Text style={styles.licFooterCopyright} numberOfLines={1}>
+              © {new Date().getFullYear()} UNIPRO POS. All rights reserved.
             </Text>
           </View>
-        </LinearGradient>
-      </View>
+        </View>
+      </LinearGradient>
     );
   };
 
@@ -3010,6 +3305,24 @@ export default function Category() {
               gap: 8,
             }}
           >
+            <QSButton
+              size={32}
+              onPress={
+                settings?.enableQuickServe === false
+                  ? undefined
+                  : () => {
+                      if (user?.role === "WAITER") {
+                        showToast({
+                          type: "warning",
+                          message: "Access Restricted",
+                          subtitle: "Quick Serve is not allowed for Waiters.",
+                        });
+                        return;
+                      }
+                      router.push("/quick-serve" as any);
+                    }
+              }
+            />
             <ScrollView
               ref={sectionScrollRef}
               horizontal
@@ -3017,16 +3330,10 @@ export default function Category() {
               contentContainerStyle={{ alignItems: "center" }}
               style={{ flex: 1 }}
             >
-              <View style={[styles.tabsWrapper, { gap: 6 }]}>
-                {SECTIONS.map((section) => {
+              <View style={[styles.tabsWrapper, { gap: width < 380 ? 4 : 5 }]}>
+                {visibleSections.map((section) => {
                   const isActive = activeTab === section;
-                  const sectionTables = allTables.filter((t: TableItem) => {
-                    if (section === "TAKEAWAY") return t.DiningSection === 4;
-                    if (section === "SECTION_1") return t.DiningSection === 1;
-                    if (section === "SECTION_2") return t.DiningSection === 2;
-                    if (section === "SECTION_3") return t.DiningSection === 3;
-                    return false;
-                  });
+                  const sectionTables = getSectionTables(section, allTables);
                   const occupied = sectionTables.filter((t: TableItem) => {
                     const tableData = tableMap[t.id];
                     const status = tableData
@@ -3046,12 +3353,18 @@ export default function Category() {
                   return (
                     <TouchableOpacity
                       key={section}
-                      onPress={() => setActiveTab(section)}
+                      onPress={() => {
+                        setActiveTab(section);
+                        setActiveSectionStore(section);
+                      }}
                       activeOpacity={0.75}
                       style={[
                         styles.tabBtn,
                         isActive && styles.activeTabBtn,
-                        { paddingVertical: 6, paddingHorizontal: 12 },
+                        {
+                          paddingVertical: 5,
+                          paddingHorizontal: width < 380 ? 8 : 10,
+                        },
                       ]}
                     >
                       <Ionicons
@@ -3064,13 +3377,10 @@ export default function Category() {
                         style={[
                           styles.tabText,
                           isActive && styles.activeTabText,
-                          { fontSize: 12 },
+                          { fontSize: 12, fontFamily: Fonts.bold },
                         ]}
                       >
-                        {formatSectionGlobal(SECTION_LABELS[section]).replace(
-                          "Section ",
-                          "Sec-",
-                        )}
+                        {getResponsiveSectionLabel(section, true)}
                       </Text>
                       {occupied > 0 && (
                         <View
@@ -3108,66 +3418,19 @@ export default function Category() {
               paddingTop: 4,
             }}
           >
-            {/* Date & Day Start */}
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-            >
-              <TouchableOpacity
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: "#f5eee6",
-                  borderWidth: 1,
-                  borderColor: "#e5dec9",
-                  borderRadius: 16,
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  gap: 6,
-                  opacity: isDayStarted ? 0.7 : 1,
-                }}
-                disabled={isDayStarted}
-                onPress={() => setShowBusinessCalendar(true)}
-              >
-                <Text
-                  style={{
-                    fontFamily: Fonts.bold,
-                    fontSize: 12,
-                    color: "#1c2d42",
-                  }}
-                >
-                  {selectedBusinessDate
-                    ? formatDateToDMY(selectedBusinessDate)
-                    : "dd-mm-yyyy"}
-                </Text>
-                <Ionicons name="calendar-outline" size={14} color="#556e8a" />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={{
-                  backgroundColor: isDayStarted
-                    ? "#22c55e"
-                    : Theme.primary || "#fd7e14",
-                  borderRadius: 16,
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  opacity: isStartingDay ? 0.7 : 1,
-                }}
-                disabled={isDayStarted || isStartingDay}
-                onPress={handleStartDay}
-              >
-                <Text
-                  style={{
-                    fontFamily: Fonts.bold,
-                    fontSize: 11,
-                    color: "#fff",
-                  }}
-                >
-                  {isDayStarted ? "Day Started" : "Start Day"}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            {/* Date & Day Start Unified Button (Design 1 - Modern Green) */}
+            <BusinessDatePill
+              date={selectedBusinessDate}
+              isDayStarted={isDayStarted}
+              isStartingDay={isStartingDay}
+              onPress={() => {
+                if (!isDayStarted) {
+                  setModalSelectedDate(getSingaporeDateString());
+                  setShowBusinessCalendar(true);
+                }
+              }}
+              compact
+            />
 
             {/* Right side status icons */}
             <View
@@ -3289,39 +3552,87 @@ export default function Category() {
             </View>
           </View>
         </View>
-      ) : width < 1024 ? (
-        // --- TABLET HEADER (TWO ROWS FOR SPACING) ---
-        <View style={{ backgroundColor: Theme.bgNav, borderBottomWidth: 1, borderBottomColor: Theme.border, ...Theme.shadowSm }}>
+      ) : (width < 1280 || Platform.OS === "android" || Platform.OS === "ios" || !isWindows) ? (
+        // --- TABLET / TOUCH HEADER (TWO ROWS MATCHING REFERENCE DESIGN) ---
+        <View
+          style={{
+            backgroundColor: Theme.bgNav,
+            borderBottomWidth: 1,
+            borderBottomColor: Theme.border,
+            paddingBottom: 8,
+            ...Theme.shadowSm,
+          }}
+        >
+          {/* Row 1: Left = POS Logo & Wordmark, Right = Date & Day Started */}
           <View
-            style={[
-              styles.topNavContainer,
-              { paddingHorizontal: isTablet ? 20 : 12, borderBottomWidth: 0, shadowColor: 'transparent', elevation: 0 },
-              !isTablet &&
-              isLandscape && { height: 42, paddingVertical: 2, gap: 8 },
-            ]}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingHorizontal: isTablet ? 16 : 12,
+              paddingTop: 8,
+              paddingBottom: 6,
+            }}
           >
-            {/* CENTER — Section Tabs */}
+            {/* Left: POS Logo + Wordmark */}
+            <POSBrand
+              onPress={
+                settings?.enableQuickServe === false
+                  ? undefined
+                  : () => {
+                      if (user?.role === "WAITER") {
+                        showToast({
+                          type: "warning",
+                          message: "Access Restricted",
+                          subtitle: "Quick Serve is not allowed for Waiters.",
+                        });
+                        return;
+                      }
+                      router.push("/quick-serve" as any);
+                    }
+              }
+            />
+
+            {/* Right: Date & Day Start Unified Button (Design 1 - Modern Green) */}
+            <BusinessDatePill
+              date={selectedBusinessDate}
+              isDayStarted={isDayStarted}
+              isStartingDay={isStartingDay}
+              onPress={() => {
+                if (!isDayStarted) {
+                  setModalSelectedDate(getSingaporeDateString());
+                  setShowBusinessCalendar(true);
+                }
+              }}
+            />
+          </View>
+
+          {/* Row 2: Left = Section Tabs (SEC-1, SEC-2, SEC-3, TW), Right = Action Icons */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingHorizontal: isTablet ? 16 : 12,
+              paddingTop: 4,
+            }}
+          >
+            {/* Left: Section Tabs */}
             <ScrollView
               ref={sectionScrollRef}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.tabsScrollContent}
-              style={styles.tabsScrollView}
+              contentContainerStyle={{ alignItems: "center" }}
+              style={{ flex: 1, marginRight: 8 }}
             >
-              <View style={[styles.tabsWrapper, { gap: isTablet ? 8 : 6 }]}>
-                {SECTIONS.map((section) => {
+              <View style={[styles.tabsWrapper, { gap: 6 }]}>
+                {visibleSections.map((section) => {
                   const isActive = activeTab === section;
-                  const sectionTables = allTables.filter((t: TableItem) => {
-                    if (section === "TAKEAWAY") return t.DiningSection === 4;
-                    if (section === "SECTION_1") return t.DiningSection === 1;
-                    if (section === "SECTION_2") return t.DiningSection === 2;
-                    if (section === "SECTION_3") return t.DiningSection === 3;
-                    return false;
-                  });
+                  const sectionTables = getSectionTables(section, allTables);
                   const occupied = sectionTables.filter((t: TableItem) => {
                     const tableData = tableMap[t.id];
                     const status = tableData
-                      ? (tableData.status === "SENT"
+                      ? tableData.status === "SENT"
                         ? 1
                         : tableData.status === "BILL_REQUESTED"
                           ? 2
@@ -3329,7 +3640,7 @@ export default function Category() {
                             ? 3
                             : tableData.status === "LOCKED"
                               ? 5
-                              : 0)
+                              : 0
                       : Number(t.Status);
                     return status !== 0;
                   }).length;
@@ -3337,16 +3648,15 @@ export default function Category() {
                   return (
                     <TouchableOpacity
                       key={section}
-                      onPress={() => setActiveTab(section)}
+                      onPress={() => {
+                        setActiveTab(section);
+                        setActiveSectionStore(section);
+                      }}
                       activeOpacity={0.75}
                       style={[
                         styles.tabBtn,
                         isActive && styles.activeTabBtn,
-                        !isTablet &&
-                        isLandscape && {
-                          paddingVertical: 6,
-                          paddingHorizontal: 12,
-                        },
+                        { paddingVertical: 6, paddingHorizontal: 12 },
                       ]}
                     >
                       <Ionicons
@@ -3359,27 +3669,24 @@ export default function Category() {
                         style={[
                           styles.tabText,
                           isActive && styles.activeTabText,
-                          { fontSize: isTablet ? 16 : 13 },
+                          { fontSize: 13, fontFamily: Fonts.bold },
                         ]}
                       >
-                        {!isTablet && !isLandscape
-                          ? formatSectionGlobal(SECTION_LABELS[section]).replace(
-                            "Section ",
-                            "Sec-",
-                          )
-                          : formatSectionGlobal(SECTION_LABELS[section])}
+                        {getResponsiveSectionLabel(section, false)}
                       </Text>
                       {occupied > 0 && (
                         <View
                           style={[
                             styles.tabBadge,
                             isActive && styles.activeTabBadge,
+                            { marginLeft: 6, height: 18, minWidth: 18, paddingHorizontal: 4, borderRadius: 9 },
                           ]}
                         >
                           <Text
                             style={[
                               styles.tabBadgeText,
                               isActive && styles.activeTabBadgeText,
+                              { fontSize: 10 },
                             ]}
                           >
                             {occupied}
@@ -3392,50 +3699,52 @@ export default function Category() {
               </View>
             </ScrollView>
 
-            {/* RIGHT — Action Buttons */}
-            <View style={[styles.navRightGroup, { gap: isTablet ? 8 : 6, flexDirection: "row", alignItems: "center" }]}>
-              {/* Kitchen Status */}
+            {/* Right: Kitchen Status, KDS, Notifications, WindowControls, Menu */}
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}
+            >
+              {/* Kitchen Status / Serve */}
               {enableKDS && (
                 <TouchableOpacity
-                  style={[styles.headerActionBtn, { position: "relative" }]}
+                  style={[
+                    styles.headerActionBtn,
+                    {
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      position: "relative",
+                    },
+                  ]}
                   onPress={() => router.push("/kitchen-status")}
                   activeOpacity={0.75}
                 >
                   <Ionicons
                     name="restaurant-outline"
-                    size={20}
+                    size={18}
                     color={Theme.success}
                   />
-                  {isTablet && isLandscape && (
-                    <Text
-                      style={[styles.headerActionText, { color: Theme.success }]}
-                    >
-                      Status
-                    </Text>
-                  )}
                   {readyItemsCount > 0 && (
                     <View
                       style={{
                         position: "absolute",
-                        top: -6,
-                        right: -6,
+                        top: -4,
+                        right: -4,
                         backgroundColor: Theme.danger || "#ef4444",
-                        borderRadius: 9,
-                        minWidth: 18,
-                        height: 18,
+                        borderRadius: 8,
+                        minWidth: 16,
+                        height: 16,
                         justifyContent: "center",
                         alignItems: "center",
-                        paddingHorizontal: 4,
-                        borderWidth: 1.5,
+                        paddingHorizontal: 3,
+                        borderWidth: 1,
                         borderColor: "#FFF",
                       }}
                     >
                       <Text
                         style={{
                           color: "#fff",
-                          fontSize: 9,
+                          fontSize: 8,
                           fontFamily: Fonts.black || "System",
-                          lineHeight: 11,
+                          lineHeight: 10,
                           textAlign: "center",
                         }}
                       >
@@ -3449,46 +3758,67 @@ export default function Category() {
               {/* KDS */}
               {canAccessKDS() && enableKDS && (
                 <TouchableOpacity
-                  style={styles.headerActionBtn}
+                  style={[
+                    styles.headerActionBtn,
+                    { paddingHorizontal: 10, paddingVertical: 6 },
+                  ]}
                   onPress={() => router.push("/kds" as any)}
                   activeOpacity={0.75}
                 >
-                  <Ionicons name="tv-outline" size={20} color={Theme.info} />
-                  {isTablet && isLandscape && (
-                    <Text
-                      style={[styles.headerActionText, { color: Theme.info }]}
-                    >
-                      KDS
-                    </Text>
-                  )}
+                  <Ionicons name="tv-outline" size={18} color={Theme.info} />
                 </TouchableOpacity>
               )}
 
-              {/* Alerts/Notifications */}
+              {/* Notifications */}
               <TouchableOpacity
-                style={[styles.headerActionBtn, { width: 40, height: 40, justifyContent: "center", paddingHorizontal: 0 }]}
+                style={[
+                  styles.headerActionBtn,
+                  { paddingHorizontal: 10, paddingVertical: 6 },
+                ]}
                 onPress={() => setIsNotifModalVisible(true)}
                 activeOpacity={0.75}
               >
-                <Ionicons name="notifications-outline" size={20} color={Theme.primary} />
-                {unreadCount > 0 && (
-                  <View style={{
-                    position: "absolute",
-                    top: 2,
-                    right: 2,
-                    backgroundColor: Theme.danger || "#ef4444",
-                    borderRadius: 6,
-                    minWidth: 12,
-                    height: 12,
-                    justifyContent: "center",
-                    alignItems: "center",
-                    borderWidth: 1,
-                    borderColor: "#FFF",
-                  }} />
-                )}
+                <View style={{ position: "relative" }}>
+                  <Ionicons
+                    name="notifications-outline"
+                    size={18}
+                    color={Theme.primary}
+                  />
+                  {unreadCount > 0 && (
+                    <View
+                      style={{
+                        position: "absolute",
+                        top: -6,
+                        right: -6,
+                        backgroundColor: Theme.danger || "#ef4444",
+                        borderRadius: 7,
+                        minWidth: 14,
+                        height: 14,
+                        justifyContent: "center",
+                        alignItems: "center",
+                        borderWidth: 1,
+                        borderColor: "#FFF",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: "#fff",
+                          fontSize: 8,
+                          fontFamily: Fonts.bold,
+                        }}
+                      >
+                        {unreadCount}
+                      </Text>
+                    </View>
+                  )}
+                </View>
               </TouchableOpacity>
 
-              <WindowControls buttonStyle={[styles.headerActionBtn, { width: 40, height: 40, justifyContent: "center", paddingHorizontal: 0 }]} iconSize={20} hideHome={true} />
+              <WindowControls
+                buttonStyle={{ height: 32, width: 32, borderRadius: 8 }}
+                iconSize={16}
+                hideHome={true}
+              />
 
               {/* Menu */}
               <TouchableOpacity
@@ -3497,85 +3827,20 @@ export default function Category() {
                   {
                     backgroundColor: Theme.primaryLight,
                     borderColor: Theme.primaryBorder,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
                   },
                 ]}
                 onPress={() => setIsMenuVisible(true)}
                 activeOpacity={0.75}
               >
-                <Ionicons name="menu-outline" size={24} color={Theme.primary} />
-                {isTablet && (
-                  <Text
-                    style={[styles.headerActionText, { color: Theme.primary }]}
-                  >
-                    Menu
-                  </Text>
-                )}
+                <Ionicons
+                  name="menu-outline"
+                  size={20}
+                  color={Theme.primary}
+                />
               </TouchableOpacity>
             </View>
-          </View>
-
-          {/* ROW 2 — Date & Day Start Buttons */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              paddingHorizontal: isTablet ? 20 : 12,
-              paddingBottom: 12,
-              gap: 8,
-              marginTop: -2,
-            }}
-          >
-            <TouchableOpacity
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: "#f5eee6",
-                borderWidth: 1,
-                borderColor: "#e5dec9",
-                borderRadius: 20,
-                paddingHorizontal: 16,
-                paddingVertical: 7,
-                gap: 10,
-                opacity: isDayStarted ? 0.7 : 1,
-              }}
-              disabled={isDayStarted}
-              onPress={() => setShowBusinessCalendar(true)}
-            >
-              <Text
-                style={{
-                  fontFamily: Fonts.bold,
-                  fontSize: 15,
-                  color: "#1c2d42",
-                }}
-              >
-                {selectedBusinessDate
-                  ? formatDateToDMY(selectedBusinessDate)
-                  : "dd-mm-yyyy"}
-              </Text>
-              <Ionicons name="calendar-outline" size={18} color="#556e8a" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{
-                backgroundColor: isDayStarted
-                  ? "#22c55e"
-                  : Theme.primary || "#fd7e14",
-                borderRadius: 20,
-                paddingHorizontal: 14,
-                paddingVertical: 7,
-                justifyContent: "center",
-                alignItems: "center",
-                opacity: isStartingDay ? 0.7 : 1,
-              }}
-              disabled={isDayStarted || isStartingDay}
-              onPress={handleStartDay}
-            >
-              <Text
-                style={{ fontFamily: Fonts.bold, fontSize: 14, color: "#fff" }}
-              >
-                {isDayStarted ? "Day Started" : "Start Day"}
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
       ) : (
@@ -3588,6 +3853,26 @@ export default function Category() {
             isLandscape && { height: 42, paddingVertical: 2, gap: 8 },
           ]}
         >
+          {/* LEFT CORNER — Quick Serve / POS Logo Header */}
+          <QSButton
+            size={36}
+            onPress={
+              settings?.enableQuickServe === false
+                ? undefined
+                : () => {
+                    if (user?.role === "WAITER") {
+                      showToast({
+                        type: "warning",
+                        message: "Access Restricted",
+                        subtitle: "Quick Serve is not allowed for Waiters.",
+                      });
+                      return;
+                    }
+                    router.push("/quick-serve" as any);
+                  }
+            }
+          />
+
           {/* CENTER — Section Tabs */}
           <ScrollView
             ref={sectionScrollRef}
@@ -3596,16 +3881,10 @@ export default function Category() {
             contentContainerStyle={styles.tabsScrollContent}
             style={styles.tabsScrollView}
           >
-            <View style={[styles.tabsWrapper, { gap: isTablet ? 8 : 6 }]}>
-              {SECTIONS.map((section) => {
+            <View style={[styles.tabsWrapper, { gap: 6 }]}>
+              {visibleSections.map((section) => {
                 const isActive = activeTab === section;
-                const sectionTables = allTables.filter((t: TableItem) => {
-                  if (section === "TAKEAWAY") return t.DiningSection === 4;
-                  if (section === "SECTION_1") return t.DiningSection === 1;
-                  if (section === "SECTION_2") return t.DiningSection === 2;
-                  if (section === "SECTION_3") return t.DiningSection === 3;
-                  return false;
-                });
+                const sectionTables = getSectionTables(section, allTables);
                 const occupied = sectionTables.filter((t: TableItem) => {
                   const tableData = tableMap[t.id];
                   const status = tableData
@@ -3625,13 +3904,15 @@ export default function Category() {
                 return (
                   <TouchableOpacity
                     key={section}
-                    onPress={() => setActiveTab(section)}
+                    onPress={() => {
+                      setActiveTab(section);
+                      setActiveSectionStore(section);
+                    }}
                     activeOpacity={0.75}
                     style={[
                       styles.tabBtn,
                       isActive && styles.activeTabBtn,
-                      !isTablet &&
-                      isLandscape && {
+                      {
                         paddingVertical: 6,
                         paddingHorizontal: 12,
                       },
@@ -3647,15 +3928,10 @@ export default function Category() {
                       style={[
                         styles.tabText,
                         isActive && styles.activeTabText,
-                        { fontSize: isTablet ? 16 : 13 },
+                        { fontSize: 13, fontFamily: Fonts.bold },
                       ]}
                     >
-                      {!isTablet && !isLandscape
-                        ? formatSectionGlobal(SECTION_LABELS[section]).replace(
-                          "Section ",
-                          "Sec-",
-                        )
-                        : formatSectionGlobal(SECTION_LABELS[section])}
+                      {getResponsiveSectionLabel(section, width < 600)}
                     </Text>
                     {occupied > 0 && (
                       <View
@@ -3680,67 +3956,18 @@ export default function Category() {
             </View>
           </ScrollView>
 
-          {/* DATE PICKER & DAY START BUTTON */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              marginHorizontal: 8,
+          {/* DATE PICKER & DAY START UNIFIED BUTTON (Design 1 - Modern Green) */}
+          <BusinessDatePill
+            date={selectedBusinessDate}
+            isDayStarted={isDayStarted}
+            isStartingDay={isStartingDay}
+            onPress={() => {
+              if (!isDayStarted) {
+                setModalSelectedDate(getSingaporeDateString());
+                setShowBusinessCalendar(true);
+              }
             }}
-          >
-            <TouchableOpacity
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: "#f5eee6",
-                borderWidth: 1,
-                borderColor: "#e5dec9",
-                borderRadius: 20,
-                paddingHorizontal: 16,
-                paddingVertical: 7,
-                gap: 10,
-                opacity: isDayStarted ? 0.7 : 1,
-              }}
-              disabled={isDayStarted}
-              onPress={() => setShowBusinessCalendar(true)}
-            >
-              <Text
-                style={{
-                  fontFamily: Fonts.bold,
-                  fontSize: 15,
-                  color: "#1c2d42",
-                }}
-              >
-                {selectedBusinessDate
-                  ? formatDateToDMY(selectedBusinessDate)
-                  : "dd-mm-yyyy"}
-              </Text>
-              <Ionicons name="calendar-outline" size={18} color="#556e8a" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{
-                backgroundColor: isDayStarted
-                  ? "#22c55e"
-                  : Theme.primary || "#fd7e14",
-                borderRadius: 20,
-                paddingHorizontal: 14,
-                paddingVertical: 7,
-                justifyContent: "center",
-                alignItems: "center",
-                opacity: isStartingDay ? 0.7 : 1,
-              }}
-              disabled={isDayStarted || isStartingDay}
-              onPress={handleStartDay}
-            >
-              <Text
-                style={{ fontFamily: Fonts.bold, fontSize: 14, color: "#fff" }}
-              >
-                {isDayStarted ? "Day Started" : "Start Day"}
-              </Text>
-            </TouchableOpacity>
-          </View>
+          />
 
           {/* RIGHT — Action Buttons */}
           <View style={[styles.navRightGroup, { gap: isTablet ? 8 : 6 }]}>
@@ -3964,13 +4191,13 @@ export default function Category() {
             style={[
               styles.menuContent,
               isTablet && { width: 300, right: 20 },
-              { maxHeight: height * 0.8 },
+              { maxHeight: height * 0.9 },
             ]}
           >
             {/* User Info Header */}
             {user && (
               <LinearGradient
-                colors={[Theme.primary, "#E05A10"]}
+                colors={["#FFF8F3", "#FFF0E6"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.menuUserSectionGradient}
@@ -3978,21 +4205,34 @@ export default function Category() {
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={() => setIsAvatarModalVisible(true)}
-                  style={[styles.menuAvatarPremium, { overflow: "hidden" }]}
+                  style={styles.menuAvatarWrapper}
                 >
-                  {avatarUrl ? (
-                    <Image
-                      source={getAvatarSource(avatarUrl)}
-                      style={{ width: "100%", height: "100%" }}
-                      placeholder={require("../../assets/images/logo_pos.png")}
-                    />
-                  ) : (
-                    <Ionicons name="person" size={20} color="#9CA3AF" />
-                  )}
+                  <View style={styles.menuAvatarContainer}>
+                    {avatarUrl ? (
+                      <Image
+                        source={getAvatarSource(avatarUrl)}
+                        style={{ width: "100%", height: "100%" }}
+                        placeholder={require("../../assets/images/logo_pos.png")}
+                      />
+                    ) : (
+                      <Ionicons name="person" size={22} color={Theme.primary} />
+                    )}
+                  </View>
+                  <View style={styles.menuAvatarEditBadge}>
+                    <Ionicons name="camera" size={9} color="#FFFFFF" />
+                  </View>
                 </TouchableOpacity>
-                <View>
-                  <Text style={styles.menuUserNamePremium}>{user.fullName}</Text>
-                  <Text style={styles.menuUserRolePremium}>{user.roleName}</Text>
+
+                <View style={styles.menuUserInfo}>
+                  <Text style={styles.menuUserNamePremium} numberOfLines={1}>
+                    {user.fullName || user.userName || "UNIPRO"}
+                  </Text>
+                  <View style={styles.menuRoleBadge}>
+                    <Ionicons name="shield-checkmark" size={11} color={Theme.primary} />
+                    <Text style={styles.menuUserRolePremium}>
+                      {user.roleName || user.role || "ADMIN"}
+                    </Text>
+                  </View>
                 </View>
               </LinearGradient>
             )}
@@ -4000,7 +4240,11 @@ export default function Category() {
             <View style={styles.menuDivider} />
 
             {/* Menu Options */}
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ paddingBottom: 6 }}
+              showsVerticalScrollIndicator={true}
+            >
               {/* 1. Tables Dropdown */}
               <TouchableOpacity
                 activeOpacity={0.7}
@@ -4496,6 +4740,121 @@ export default function Category() {
                 </>
               )}
 
+              {/* QR Codes Dropdown */}
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={[
+                  styles.menuItem,
+                  isQrExpanded && {
+                    backgroundColor: "#F3F4F6",
+                    borderBottomLeftRadius: 0,
+                    borderBottomRightRadius: 0,
+                    borderBottomWidth: 0,
+                  },
+                ]}
+                onPress={() => setIsQrExpanded(!isQrExpanded)}
+              >
+                <View
+                  style={[
+                    styles.menuIconContainer,
+                    { backgroundColor: "#f9731615" },
+                  ]}
+                >
+                  <Ionicons
+                    name="qr-code-outline"
+                    size={18}
+                    color="#f97316"
+                  />
+                </View>
+                <Text style={[styles.menuItemText, { flex: 1 }]}>
+                  QR Codes
+                </Text>
+                <Ionicons
+                  name={
+                    isQrExpanded ? "chevron-down" : "chevron-forward"
+                  }
+                  size={18}
+                  color={Theme.textSecondary}
+                />
+              </TouchableOpacity>
+
+              {isQrExpanded && (
+                <View style={styles.subMenuContainer}>
+                  {/* Table QR Code */}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.subMenuItem}
+                    onPress={() => {
+                      setIsMenuVisible(false);
+                      router.push("/qr-generator" as any);
+                    }}
+                  >
+                    <View
+                      style={[
+                        styles.menuIconContainer,
+                        { backgroundColor: "#f9731615" },
+                      ]}
+                    >
+                      <Ionicons name="grid-outline" size={18} color="#f97316" />
+                    </View>
+                    <Text style={styles.subMenuItemText}>Table QR Code</Text>
+                  </TouchableOpacity>
+
+                  {/* Qr for Takeaway */}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.subMenuItem}
+                    onPress={() => {
+                      setIsMenuVisible(false);
+                      router.push("/takeaway-qr" as any);
+                    }}
+                  >
+                    <View
+                      style={[
+                        styles.menuIconContainer,
+                        { backgroundColor: "#ea580c15" },
+                      ]}
+                    >
+                      <Ionicons name="bag-handle-outline" size={18} color="#ea580c" />
+                    </View>
+                    <Text style={styles.subMenuItemText}>Qr for Takeaway</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Kiosk Mode Entry Button (only shown when EnableKiosk = 1) */}
+              {((useGeneralSettingsStore.getState().settings as any)?.EnableKiosk === true || (useGeneralSettingsStore.getState().settings as any)?.EnableKiosk === 1 || (useGeneralSettingsStore.getState().settings as any)?.enableKiosk === true) && (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  style={styles.menuItem}
+                  onPress={() => {
+                    setIsMenuVisible(false);
+                    router.push("/kiosk" as any);
+                  }}
+                >
+                  <View
+                    style={[
+                      styles.menuIconContainer,
+                      { backgroundColor: "#ff572215" },
+                    ]}
+                  >
+                    <Ionicons
+                      name="phone-portrait-outline"
+                      size={18}
+                      color="#ff5722"
+                    />
+                  </View>
+                  <Text style={[styles.menuItemText, { flex: 1, fontWeight: "600" }]}>
+                    Kiosk
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={Theme.textSecondary}
+                  />
+                </TouchableOpacity>
+              )}
+
               {/* 6. Settings Dropdown */}
               <TouchableOpacity
                 activeOpacity={0.7}
@@ -4663,25 +5022,7 @@ export default function Category() {
                     <Text style={styles.subMenuItemText}>Cash Drawer</Text>
                   </TouchableOpacity>
 
-                  {/* Table QR Codes */}
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.subMenuItem}
-                    onPress={() => {
-                      setIsMenuVisible(false);
-                      router.push("/qr-generator" as any);
-                    }}
-                  >
-                    <View
-                      style={[
-                        styles.menuIconContainer,
-                        { backgroundColor: "#f97316" + "15" },
-                      ]}
-                    >
-                      <Ionicons name="qr-code-outline" size={18} color="#f97316" />
-                    </View>
-                    <Text style={styles.subMenuItemText}>Table QR Codes</Text>
-                  </TouchableOpacity>
+
 
                   <TouchableOpacity
                     activeOpacity={0.7}
@@ -4723,11 +5064,11 @@ export default function Category() {
                     </Text>
                     <View style={{ gap: 8 }}>
                       {[
-                        { color: "#81C995", label: "Dining" },
-                        { color: "#93C5FD", label: "Hold" },
-                        { color: "#FCD34D", label: "Checkout" },
-                        { color: "#FCA5A5", label: "Reserved" },
-                        { color: "#C084FC", label: "Overtime" },
+                        { color: "#16a34a", label: "Dining" },
+                        { color: "#2563eb", label: "Hold" },
+                        { color: "#d97706", label: "Checkout" },
+                        { color: "#dc2626", label: "Reserved" },
+                        { color: "#7c3aed", label: "Overtime" },
                       ].map((item) => (
                         <View key={item.label} style={styles.legendItem}>
                           <View
@@ -4778,6 +5119,14 @@ export default function Category() {
                 </Text>
               </TouchableOpacity>
             </ScrollView>
+
+            {user?.role !== "WAITER" && (
+              <>
+                <View style={[styles.menuDivider, { marginVertical: 6 }]} />
+                {/* License Details Section */}
+                {renderLicenseSection()}
+              </>
+            )}
           </View>
         </TouchableOpacity>
       </Modal>
@@ -4843,11 +5192,11 @@ export default function Category() {
           {isTablet && (
             <View style={styles.legend}>
               {[
-                { color: "#81C995", label: "Dining" },
-                { color: "#93C5FD", label: "Hold" },
-                { color: "#FCD34D", label: "Checkout" },
-                { color: "#FCA5A5", label: "Reserved" },
-                { color: "#C084FC", label: "Overtime" },
+                { color: "#16a34a", label: "Dining" },
+                { color: "#2563eb", label: "Hold" },
+                { color: "#d97706", label: "Checkout" },
+                { color: "#dc2626", label: "Reserved" },
+                { color: "#7c3aed", label: "Overtime" },
               ].map((item) => (
                 <View key={item.label} style={styles.legendItem}>
                   <View
@@ -4920,7 +5269,7 @@ export default function Category() {
             </View>
           ) : (
             <View style={{ flex: 1 }} onLayout={onContainerLayout}>
-              <ScrollView 
+              <ScrollView
                 contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
                 showsVerticalScrollIndicator={false}
                 style={{ flex: 1 }}
@@ -4936,40 +5285,6 @@ export default function Category() {
                   }}
                   isCategory={true}
                 >
-                  {/* Subtle floor grid lines to align layout */}
-                  {(() => {
-                    let gridLineColor = "rgba(232, 224, 213, 0.4)";
-                    if (backgroundTheme === "dark") gridLineColor = "rgba(255, 255, 255, 0.04)";
-                    if (backgroundTheme === "emerald") gridLineColor = "rgba(255, 255, 255, 0.05)";
-                    if (backgroundTheme === "grey") gridLineColor = "rgba(0, 0, 0, 0.06)";
-                    if (backgroundTheme === "wood") gridLineColor = "rgba(255, 255, 255, 0.07)";
-                    if (backgroundTheme === "light") gridLineColor = "rgba(0, 0, 0, 0.04)";
-
-                    return (
-                      <View style={{
-                        position: "absolute",
-                        top: 0, left: 0, right: 0, bottom: 0,
-                      }} pointerEvents="none">
-                        {Array.from({ length: 25 }).map((_, i) => (
-                          <View key={`grid-h-${i}`} style={{
-                            position: "absolute",
-                            left: 0, right: 0, height: 1,
-                            backgroundColor: gridLineColor,
-                            top: (i + 1) * 30 * (availableWidth / 780)
-                          }} />
-                        ))}
-                        {Array.from({ length: 32 }).map((_, i) => (
-                          <View key={`grid-v-${i}`} style={{
-                            position: "absolute",
-                            top: 0, bottom: 0, width: 1,
-                            backgroundColor: gridLineColor,
-                            left: (i + 1) * 30 * (availableWidth / 780)
-                          }} />
-                        ))}
-                      </View>
-                    );
-                  })()}
-
                   {/* Render each Table component placed absolute */}
                   {(() => {
                     const layoutScale = availableWidth / 780;
@@ -5007,9 +5322,9 @@ export default function Category() {
                 </CanvasBackground>
               </ScrollView>
             </View>
-        )}
-      </View>
-    )}
+          )}
+        </View>
+      )}
       {/* 〰〰〰〰〰〰〰〰〰〰〰 CUSTOMER GUEST & PAX MODAL 〰〰〰〰〰〰〰〰〰〰〰 */}
       <Modal
         visible={guestModalVisible}
@@ -5429,19 +5744,8 @@ export default function Category() {
                 );
               } else {
                 // Show only available tables in selected section
-                const secNum =
-                  moveActiveSection === "TAKEAWAY"
-                    ? 4
-                    : moveActiveSection === "SECTION_1"
-                      ? 1
-                      : moveActiveSection === "SECTION_2"
-                        ? 2
-                        : 3;
-                let list = realTimeTables.filter(
-                  (t) =>
-                    t.DiningSection === secNum &&
-                    Number(t.Status) === 0 &&
-                    t.id !== moveSourceTable?.id,
+                let list = getSectionTables(moveActiveSection, realTimeTables).filter(
+                  (t) => Number(t.Status) === 0 && t.id !== moveSourceTable?.id,
                 );
                 if (q)
                   list = list.filter((t) => t.label.toLowerCase().includes(q));
@@ -5951,34 +6255,62 @@ export default function Category() {
                 </View>
                 <CalendarPicker
                   selectedDate={
-                    selectedBusinessDate || getSingaporeDateString()
+                    modalSelectedDate || selectedBusinessDate || getSingaporeDateString()
                   }
-                  onDateChange={async (date) => {
-                    setSelectedBusinessDate(date);
-                    setShowBusinessCalendar(false);
-                    try {
-                      await AsyncStorage.setItem(
-                        "selected_business_date",
-                        date,
-                      );
-                      showToast({
-                        type: "success",
-                        message: "Date Saved",
-                        subtitle: `Business date set to ${formatDateToDMY(date)}.`,
-                      });
-                    } catch (err) {
-                      console.error("Failed to auto-save date:", err);
-                    }
+                  onDateChange={(date) => {
+                    setModalSelectedDate(date);
                   }}
                   onlyAllowToday={true}
                 />
+
+                {/* Orange Start Day Button */}
+                <TouchableOpacity
+                  style={{
+                    backgroundColor: Theme.primary || "#fd7e14",
+                    borderRadius: 12,
+                    paddingVertical: 13,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginTop: 16,
+                    opacity: isStartingDay ? 0.7 : 1,
+                    shadowColor: Theme.primary || "#fd7e14",
+                    shadowOffset: { width: 0, height: 3 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 6,
+                    elevation: 4,
+                  }}
+                  activeOpacity={0.8}
+                  disabled={isStartingDay || isDayStarted}
+                  onPress={async () => {
+                    const dateToStart = modalSelectedDate || selectedBusinessDate || getSingaporeDateString();
+                    const success = await handleStartDay(dateToStart);
+                    if (success) {
+                      setShowBusinessCalendar(false);
+                    }
+                  }}
+                >
+                  {isStartingDay ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <Text
+                      style={{
+                        color: "#fff",
+                        fontFamily: Fonts.bold,
+                        fontSize: 15,
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      {isDayStarted ? "Day Already Started" : "Start Day"}
+                    </Text>
+                  )}
+                </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
       </Modal>
 
-      {renderLicenseView(true)}
+
     </SafeAreaView>
   );
 }
@@ -6031,8 +6363,27 @@ const styles = StyleSheet.create({
 
   /* Tabs */
   tabsScrollView: { flex: 1, minWidth: 180 },
-  tabsScrollContent: { alignItems: "center", paddingLeft: 20, paddingRight: 12 },
+  tabsScrollContent: { alignItems: "center", paddingLeft: 0, paddingRight: 12 },
   tabsWrapper: { flexDirection: "row", alignItems: "center" },
+  backBtnCorner: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F1F5F9",
+    borderColor: "#CBD5E1",
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  qsBtnText: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#0F172A",
+    textAlign: "center",
+    includeFontPadding: false,
+    letterSpacing: 0.2,
+  },
   tabBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -6165,9 +6516,9 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendText: {
-    color: Theme.textMuted,
-    fontSize: 10,
-    fontFamily: Fonts.medium,
+    color: "#374151",
+    fontSize: 11,
+    fontFamily: Fonts.semiBold,
   },
 
   /* â”€â”€ Table Card â”€â”€ */
@@ -6305,9 +6656,53 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 16,
-    borderRadius: 14,
-    margin: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255, 94, 26, 0.2)",
+    marginBottom: 4,
+    shadowColor: Theme.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  menuAvatarWrapper: {
+    position: "relative",
+  },
+  menuAvatarContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#FFF",
+    borderWidth: 2,
+    borderColor: "rgba(255, 94, 26, 0.3)",
+    overflow: "hidden",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  menuAvatarEditBadge: {
+    position: "absolute",
+    bottom: -1,
+    right: -1,
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
+    backgroundColor: Theme.primary,
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  menuUserInfo: {
+    flex: 1,
+    justifyContent: "center",
   },
   menuAvatar: {
     width: 40,
@@ -6322,21 +6717,35 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 24,
     backgroundColor: "#FFF",
-    borderWidth: 2.5,
-    borderColor: "rgba(255, 255, 255, 0.5)",
+    borderWidth: 2,
+    borderColor: "rgba(255, 94, 26, 0.3)",
     justifyContent: "center",
     alignItems: "center",
     ...Theme.shadowMd,
   },
   menuUserName: {
     fontSize: 15,
-    fontFamily: Fonts.black,
-    color: Theme.textPrimary,
+    fontFamily: Fonts.bold,
+    color: "#1E293B",
   },
   menuUserNamePremium: {
-    fontSize: 16,
-    fontFamily: Fonts.black,
-    color: "#FFF",
+    fontSize: 15,
+    fontFamily: Fonts.bold,
+    color: "#1E293B",
+    letterSpacing: 0.2,
+  },
+  menuRoleBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255, 94, 26, 0.25)",
+    gap: 4,
+    alignSelf: "flex-start",
+    marginTop: 4,
   },
   menuUserRole: {
     fontSize: 11,
@@ -6345,9 +6754,9 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   menuUserRolePremium: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontFamily: Fonts.bold,
-    color: "rgba(255, 255, 255, 0.8)",
+    color: Theme.primaryDark || "#E04D10",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -6399,6 +6808,128 @@ const styles = StyleSheet.create({
   },
   logoutMenuItem: {
     marginTop: 4,
+  },
+
+  /* ———— Premium License Card Reference UI ———— */
+  /* ———— Compact Premium License Card ———— */
+  licCardWrapperGradient: {
+    borderRadius: 14,
+    padding: 1.2,
+    shadowColor: "#FF7A00",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 2,
+  },
+  licCardInnerWhite: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 13,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    gap: 5,
+    overflow: "hidden",
+  },
+  licTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  licLogoContainer: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+    overflow: "hidden",
+  },
+  licLogoImage: {
+    width: "100%",
+    height: "100%",
+  },
+  licInfoGroup: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  licTitleText: {
+    fontSize: 12,
+    fontFamily: Fonts.bold,
+    color: "#0F172A",
+    lineHeight: 15,
+  },
+  licAddressGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2.5,
+    marginTop: 0.5,
+  },
+  licAddressText: {
+    fontSize: 9,
+    fontFamily: Fonts.medium,
+    color: "#64748B",
+  },
+
+  licActiveBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    borderWidth: 0.8,
+    gap: 4,
+  },
+  licActiveDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+  },
+  licActiveText: {
+    fontSize: 9,
+    fontFamily: Fonts.bold,
+    letterSpacing: 0.2,
+  },
+  licMiddleCapsule: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFF9F4",
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: "#FEEAD9",
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    gap: 12,
+  },
+  licCapsuleCol: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  licCapsuleSub: {
+    fontSize: 7.5,
+    fontFamily: Fonts.medium,
+    color: "#94A3B8",
+    lineHeight: 9,
+  },
+  licCapsuleDate: {
+    fontSize: 9.5,
+    fontFamily: Fonts.bold,
+    color: "#0F172A",
+    lineHeight: 12,
+  },
+  licFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 1,
+  },
+  licFooterCopyright: {
+    fontSize: 7.8,
+    fontFamily: Fonts.medium,
+    color: "#94A3B8",
+    textAlign: "center",
   },
   inlineCheckoutBtn: {
     position: "absolute",

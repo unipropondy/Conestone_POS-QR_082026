@@ -18,15 +18,15 @@ export function getSingaporeDateString(date: Date = new Date()): string {
 
 export function formatToSingaporeDate(
   dateInput: Date | string | number,
-  options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
+  options: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric' }
 ): string {
   if (!dateInput) return "";
   const date = parseDatabaseDate(dateInput);
   if (isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Singapore',
     ...options
-  }).format(date);
+  }).format(date).replace(/[\u202F\u00A0\uFEFF]/g, ' ');
 }
 
 export function formatToSingaporeTime(
@@ -36,19 +36,20 @@ export function formatToSingaporeTime(
   if (!dateInput) return "";
   const date = parseDatabaseDate(dateInput);
   if (isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat('en-US', {
+  const formatted = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Singapore',
     ...options
-  }).format(date);
+  }).format(date).replace(/[\u202F\u00A0\uFEFF]/g, ' ');
+  return formatted.replace(/(am|pm)/gi, (m) => m.toUpperCase());
 }
 
 export function formatToSingaporeDateTime(dateInput: Date | string | number): string {
   if (!dateInput) return "";
   const date = parseDatabaseDate(dateInput);
   if (isNaN(date.getTime())) return "";
-  const dateStr = formatToSingaporeDate(date, { day: 'numeric', month: 'short' });
+  const dateStr = formatToSingaporeDate(date, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const timeStr = formatToSingaporeTime(date, { hour: '2-digit', minute: '2-digit', hour12: true });
-  return `${dateStr} • ${timeStr}`;
+  return `${dateStr} • ${timeStr}`.replace(/[\u202F\u00A0\uFEFF]/g, ' ');
 }
 
 export function getSingaporeDate(): Date {
@@ -102,29 +103,31 @@ export function parseDatabaseDate(dateInput: Date | string | number): Date {
     return new Date(isoStr);
   }
 
-  // Strip Z and any existing timezone offset to get local time representation
-  let cleanStr = str.replace(/Z$/i, '');
-  cleanStr = cleanStr.replace(/[+-]\d{2}:\d{2}$/, '');
+  // If string has explicit numeric timezone offset (+08:00, -05:00, etc.), parse directly as JS Date
+  if (/[+-]\d{2}:?\d{2}$/.test(str)) {
+    const directParsed = new Date(str);
+    if (!isNaN(directParsed.getTime())) {
+      return directParsed;
+    }
+  }
 
-  // Replace space with T to make it standard
+  // MSSQL datetime columns (e.g. GETDATE() or LastSettlementDate) are stored in Singapore local time (+08:00).
+  // When serialized by Tedious/JSON, they often receive a false trailing 'Z'. Strip any trailing 'Z' or offset.
+  let cleanStr = str.replace(/Z$/i, '').replace(/[+-]\d{2}:\d{2}$/, '');
+
   if (!cleanStr.includes('T') && cleanStr.includes(' ') && !/^[a-zA-Z]{3}/.test(cleanStr)) {
     cleanStr = cleanStr.replace(' ', 'T');
   }
 
-  // If it's a valid date starting with YYYY-MM-DD
   if (/^\d{4}-\d{2}-\d{2}/.test(cleanStr)) {
     if (!cleanStr.includes('T')) {
       cleanStr += 'T00:00:00';
     }
-    // Append Singapore Timezone (SGT, UTC+8)
     cleanStr += '+08:00';
   }
 
   const parsed = new Date(cleanStr);
-  if (isNaN(parsed.getTime())) {
-    return new Date(dateInput);
-  }
-  return parsed;
+  return isNaN(parsed.getTime()) ? new Date(dateInput) : parsed;
 }
 
 

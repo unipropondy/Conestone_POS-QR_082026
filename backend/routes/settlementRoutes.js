@@ -22,7 +22,7 @@ router.post("/day-start", async (req, res) => {
     if (!startDate) {
       return res.status(400).json({ error: "StartDate is required" });
     }
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     
     // Check if there is already an active business day
     const activeDayRes = await pool.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
@@ -39,34 +39,34 @@ router.post("/day-start", async (req, res) => {
     // Clear previous active records
     await pool.request().query("DELETE FROM DateEntry");
     
-    // Insert new business day record
+    // Insert new business day record (using Singapore time UTC+8)
     await pool.request()
       .input("username", sql.VarChar(30), username || "admin")
       .input("startDate", sql.Date, startDate)
       .input("createdBy", sql.VarChar(30), username || "admin")
       .query(`
         INSERT INTO DateEntry (username, StartDate, CreatedBy, CreatedDate)
-        VALUES (@username, @startDate, @createdBy, GETDATE())
+        VALUES (@username, @startDate, @createdBy, DATEADD(MINUTE, 480, GETUTCDATE()))
       `);
 
-    // Log Day Start in BusinessDayLog
+    // Log Day Start in BusinessDayLog (using Singapore time UTC+8)
     await pool.request()
       .input("username", sql.VarChar(30), username || "admin")
       .input("startDate", sql.Date, startDate)
       .query(`
         IF EXISTS(SELECT 1 FROM BusinessDayLog WHERE BusinessDate = @startDate)
-          UPDATE BusinessDayLog SET StartedAt = GETDATE(), StartedBy = @username, EndedAt = NULL, EndedBy = NULL WHERE BusinessDate = @startDate
+          UPDATE BusinessDayLog SET StartedAt = DATEADD(MINUTE, 480, GETUTCDATE()), StartedBy = @username, EndedAt = NULL, EndedBy = NULL WHERE BusinessDate = @startDate
         ELSE
-          INSERT INTO BusinessDayLog (BusinessDate, StartedAt, StartedBy) VALUES (@startDate, GETDATE(), @username)
+          INSERT INTO BusinessDayLog (BusinessDate, StartedAt, StartedBy) VALUES (@startDate, DATEADD(MINUTE, 480, GETUTCDATE()), @username)
       `);
 
-    // Record append-only audit trail
+    // Record append-only audit trail (using Singapore time UTC+8)
     await pool.request()
       .input("username", sql.VarChar(30), username || "admin")
       .input("startDate", sql.Date, startDate)
       .query(`
         INSERT INTO BusinessDayAuditLog (BusinessDate, EventType, EventTime, ActionBy)
-        VALUES (@startDate, 'DAY_START', GETDATE(), @username)
+        VALUES (@startDate, 'DAY_START', DATEADD(MINUTE, 480, GETUTCDATE()), @username)
       `);
       
     const io = req.app.get('io');
@@ -80,7 +80,7 @@ router.post("/day-start", async (req, res) => {
 
 router.post("/day-end", async (req, res) => {
   try {
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
 
     // Fetch active start date before deleting DateEntry
     const activeDayRes = await pool.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
@@ -91,7 +91,7 @@ router.post("/day-end", async (req, res) => {
 
     const actionUser = req.body?.username || 'admin';
 
-    // Log Day End in BusinessDayLog
+    // Log Day End in BusinessDayLog (using Singapore time UTC+8)
     if (activeStartDate) {
       await pool.request()
         .input("startDate", sql.Date, activeStartDate)
@@ -99,20 +99,20 @@ router.post("/day-end", async (req, res) => {
         .query(`
           IF EXISTS (SELECT 1 FROM BusinessDayLog WHERE BusinessDate = @startDate)
             UPDATE BusinessDayLog 
-            SET EndedAt = GETDATE(), EndedBy = @username 
+            SET EndedAt = DATEADD(MINUTE, 480, GETUTCDATE()), EndedBy = @username 
             WHERE BusinessDate = @startDate
           ELSE
             INSERT INTO BusinessDayLog (BusinessDate, StartedAt, StartedBy, EndedAt, EndedBy)
-            VALUES (@startDate, GETDATE(), @username, GETDATE(), @username)
+            VALUES (@startDate, DATEADD(MINUTE, 480, GETUTCDATE()), @username, DATEADD(MINUTE, 480, GETUTCDATE()), @username)
         `);
 
-      // Record append-only audit trail
+      // Record append-only audit trail (using Singapore time UTC+8)
       await pool.request()
         .input("startDate", sql.Date, activeStartDate)
         .input("username", sql.VarChar(30), actionUser)
         .query(`
           INSERT INTO BusinessDayAuditLog (BusinessDate, EventType, EventTime, ActionBy)
-          VALUES (@startDate, 'DAY_END', GETDATE(), @username)
+          VALUES (@startDate, 'DAY_END', DATEADD(MINUTE, 480, GETUTCDATE()), @username)
         `);
     }
 
@@ -148,17 +148,189 @@ router.post("/day-end", async (req, res) => {
 
 router.get("/active-day", async (req, res) => {
   try {
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request().query("SELECT TOP 1 StartDate FROM DateEntry ORDER BY CreatedDate DESC");
-    if (result.recordset.length > 0) {
+    if (result.recordset.length > 0 && result.recordset[0].StartDate) {
       const activeDate = result.recordset[0].StartDate;
       const formattedDate = activeDate instanceof Date ? activeDate.toISOString().split("T")[0] : activeDate;
       res.json({ success: true, active: true, startDate: formattedDate });
     } else {
-      res.json({ success: true, active: false, startDate: null });
+      // Fallback: check most recent settlement date in this company's database
+      const fallbackRes = await pool.request().query(`
+        SELECT TOP 1 
+          CONVERT(VARCHAR(10), COALESCE(start_date, CAST(LastSettlementDate AS DATE)), 120) AS LastDate
+        FROM SettlementHeader WITH (NOLOCK)
+        WHERE LastSettlementDate IS NOT NULL
+        ORDER BY LastSettlementDate DESC
+      `);
+      if (fallbackRes.recordset.length > 0 && fallbackRes.recordset[0].LastDate) {
+        res.json({ success: true, active: false, startDate: fallbackRes.recordset[0].LastDate });
+      } else {
+        res.json({ success: true, active: false, startDate: null });
+      }
     }
   } catch (err) {
     console.error("Active Day Fetch Error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get("/users-settlement", async (req, res) => {
+  try {
+    const { fromDate, toDate } = req.query;
+    const pool = req.pool || req.db || getPool();
+    const dateStr = fromDate || new Date().toISOString().split('T')[0];
+    const endDateStr = toDate || dateStr;
+
+    // 1. Fetch registered users from UserMaster (Admin and Cashier user groups only)
+    const usersRes = await pool.request().query(`
+      SELECT 
+        CAST(u.UserId AS NVARCHAR(50)) AS CashierId,
+        ISNULL(NULLIF(LTRIM(RTRIM(u.FullName)), ''), u.UserName) AS CashierName,
+        ISNULL(u.UserName, '-') AS UserLogin,
+        ISNULL(u.UserCode, '-') AS UserCode,
+        ISNULL(g.UserGroupName, 'Cashier') AS RoleName
+      FROM UserMaster u
+      LEFT JOIN UserGroupMaster g ON u.UserGroupid = g.UserGroupId
+      WHERE UPPER(LTRIM(RTRIM(ISNULL(g.UserGroupName, '')))) IN ('ADMIN', 'CASHIER', 'ADMINISTRATOR', 'SUPERADMIN')
+         OR UPPER(LTRIM(RTRIM(ISNULL(u.UserName, '')))) IN ('ADMIN', 'UNIPRO', 'OWNER', 'CASHIER')
+      ORDER BY u.UserName ASC
+    `);
+
+    // 2. Fetch login-wise sales for date range
+    const salesRes = await pool.request()
+      .input("fromDate", sql.Date, new Date(dateStr))
+      .input("toDate", sql.Date, new Date(endDateStr))
+      .query(`
+        WITH HeaderTotals AS (
+          SELECT
+            sh.CashierId,
+            COUNT(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN 1 END) AS TotalBills,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.SubTotal ELSE 0 END), 0) AS TotalSubTotal,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.DiscountAmount ELSE 0 END), 0) AS TotalDiscount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.ServiceCharge ELSE 0 END), 0) AS TotalServiceCharge,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.TotalTax ELSE 0 END), 0) AS TotalTax,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.TakeawayCharge ELSE 0 END), 0) AS TotalTakeaway,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.VoidItemAmount ELSE 0 END), 0) AS TotalVoidAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.VoidItemQty ELSE 0 END), 0) AS TotalVoidQty,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.RoundedBy ELSE 0 END), 0) AS TotalRounded,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 THEN sh.SysAmount ELSE 0 END), 0) AS TotalSales,
+            ISNULL(SUM(CASE WHEN sh.IsCancelled = 1 THEN 1 ELSE 0 END), 0) AS CancelledBills
+          FROM SettlementHeader sh
+          WHERE COALESCE(sh.start_date, CAST(sh.LastSettlementDate AS DATE)) BETWEEN @fromDate AND @toDate
+          GROUP BY sh.CashierId
+        ),
+        PaymentTotals AS (
+          SELECT
+            sh.CashierId,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('CASH','CAS','1') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS CashAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('CARD','VISA','MASTER','MASTERCARD','AMEX') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS CardAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('PAYNOW','3') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS PayNowAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('NETS','2') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS NetsAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('MEMBER','5') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS MemberAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('CREDIT','6') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS CreditAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('GRAB','10') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS GrabAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('FOODPANDA','9') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS FoodPandaAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('FOC','4','FREE OF CHARGE','FREE') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS FocAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(LTRIM(RTRIM(ISNULL(sts.PayMode,'')))) IN ('UPI','GPAY','PAYTM','PHONEPE') THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS UpiAmount,
+            ISNULL(SUM(CASE WHEN ISNULL(sh.IsCancelled, 0) = 0 AND UPPER(ISNULL(sts.PayMode,'')) LIKE 'YEAHPAY%' THEN ISNULL(sts.SysAmount,0) ELSE 0 END), 0) AS YeahPayAmount
+          FROM SettlementHeader sh
+          LEFT JOIN SettlementTotalSales sts ON sh.SettlementID = sts.SettlementID
+          WHERE COALESCE(sh.start_date, CAST(sh.LastSettlementDate AS DATE)) BETWEEN @fromDate AND @toDate
+          GROUP BY sh.CashierId
+        ),
+        CreditCollections AS (
+          SELECT
+            cct.CreatedBy AS CashierIdRaw,
+            ISNULL(SUM(cct.PaidAmount), 0) AS CreditCollectedAmount
+          FROM CustomerCreditTransactions cct
+          WHERE cct.TransactionType = 'PAYMENT'
+            AND ISNULL(cct.CustomerType, 'CREDIT') = 'CREDIT'
+            AND CAST(COALESCE(cct.start_date, cct.CreatedDate) AS DATE) BETWEEN @fromDate AND @toDate
+          GROUP BY cct.CreatedBy
+        )
+        SELECT
+          CAST(sh.CashierId AS NVARCHAR(50)) AS CashierIdRaw,
+          sh.CashierId,
+          ISNULL(h.TotalSubTotal, 0) AS TotalSubTotal,
+          ISNULL(h.TotalDiscount, 0) AS TotalDiscount,
+          ISNULL(h.TotalServiceCharge, 0) AS TotalServiceCharge,
+          ISNULL(h.TotalTax, 0) AS TotalTax,
+          ISNULL(h.TotalTakeaway, 0) AS TotalTakeaway,
+          ISNULL(h.TotalSales, 0) AS TotalSales,
+          ISNULL(p.CashAmount, 0) AS CashAmount,
+          ISNULL(p.CardAmount, 0) AS CardAmount,
+          ISNULL(p.PayNowAmount, 0) AS PayNowAmount,
+          ISNULL(p.NetsAmount, 0) AS NetsAmount,
+          ISNULL(p.MemberAmount, 0) AS MemberAmount,
+          ISNULL(p.CreditAmount, 0) AS CreditAmount,
+          ISNULL(p.GrabAmount, 0) AS GrabAmount,
+          ISNULL(p.FoodPandaAmount, 0) AS FoodPandaAmount,
+          ISNULL(p.UpiAmount, 0) AS UpiAmount,
+          ISNULL(p.YeahPayAmount, 0) AS YeahPayAmount,
+          ISNULL(cc.CreditCollectedAmount, 0) AS CreditCollectedAmount
+        FROM SettlementHeader sh
+        LEFT JOIN HeaderTotals h ON h.CashierId = sh.CashierId
+        LEFT JOIN PaymentTotals p ON p.CashierId = sh.CashierId
+        LEFT JOIN CreditCollections cc ON (
+          TRY_CAST(cc.CashierIdRaw AS UNIQUEIDENTIFIER) = TRY_CAST(sh.CashierId AS UNIQUEIDENTIFIER)
+          OR CAST(cc.CashierIdRaw AS NVARCHAR(50)) = CAST(sh.CashierId AS NVARCHAR(50))
+          OR LOWER(LTRIM(RTRIM(cc.CashierIdRaw))) = LOWER(LTRIM(RTRIM(sh.CashierId)))
+        )
+        WHERE COALESCE(sh.start_date, CAST(sh.LastSettlementDate AS DATE), CAST(sh.CreatedOn AS DATE)) BETWEEN @fromDate AND @toDate
+          AND ISNULL(sh.IsCancelled, 0) = 0
+        GROUP BY
+          CAST(sh.CashierId AS NVARCHAR(50)), sh.CashierId,
+          h.TotalSubTotal, h.TotalDiscount, h.TotalServiceCharge, h.TotalTax, h.TotalTakeaway, h.TotalSales,
+          p.CashAmount, p.CardAmount, p.PayNowAmount, p.NetsAmount, p.MemberAmount, p.CreditAmount, p.GrabAmount, p.FoodPandaAmount, p.UpiAmount, p.YeahPayAmount,
+          cc.CreditCollectedAmount
+      `);
+
+    const salesMap = {};
+    (salesRes.recordset || []).forEach(row => {
+      if (row.CashierId) {
+        const key = String(row.CashierId).trim().toLowerCase();
+        salesMap[key] = row;
+      }
+    });
+
+    const userList = (usersRes.recordset || []).map(u => {
+      const uId = String(u.CashierId || "").trim().toLowerCase();
+      const uName = String(u.UserLogin || "").trim().toLowerCase();
+      const uFull = String(u.CashierName || "").trim().toLowerCase();
+
+      const salesData = salesMap[uId] || salesMap[uName] || salesMap[uFull] || {};
+
+      return {
+        CashierId: u.CashierId,
+        CashierName: u.CashierName,
+        UserLogin: u.UserLogin,
+        RoleName: u.RoleName,
+        TotalBills: salesData.TotalBills || 0,
+        CancelledBills: salesData.CancelledBills || 0,
+        TotalSales: salesData.TotalSales || 0,
+        TotalSubTotal: salesData.TotalSubTotal || 0,
+        TotalDiscount: salesData.TotalDiscount || 0,
+        TotalServiceCharge: salesData.TotalServiceCharge || 0,
+        TotalTax: salesData.TotalTax || 0,
+        TotalTakeaway: salesData.TotalTakeaway || 0,
+        CashAmount: salesData.CashAmount || 0,
+        CardAmount: salesData.CardAmount || 0,
+        PayNowAmount: salesData.PayNowAmount || 0,
+        NetsAmount: salesData.NetsAmount || 0,
+        MemberAmount: salesData.MemberAmount || 0,
+        CreditAmount: salesData.CreditAmount || 0,
+        GrabAmount: salesData.GrabAmount || 0,
+        FoodPandaAmount: salesData.FoodPandaAmount || 0,
+        UpiAmount: salesData.UpiAmount || 0,
+        YeahPayAmount: salesData.YeahPayAmount || 0,
+        CreditCollectedAmount: salesData.CreditCollectedAmount || 0,
+      };
+    });
+
+    res.json({ success: true, data: userList });
+  } catch (err) {
+    console.error("Users Settlement Error:", err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -169,10 +341,10 @@ router.get("/day-log", async (req, res) => {
     if (!date) {
       return res.status(400).json({ error: "Date parameter is required" });
     }
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request()
       .input("date", sql.Date, date)
-      .query("SELECT StartedAt, StartedBy, EndedAt, EndedBy FROM BusinessDayLog WHERE BusinessDate = @date");
+      .query("SELECT CONVERT(VARCHAR(19), StartedAt, 120) AS StartedAt, StartedBy, CONVERT(VARCHAR(19), EndedAt, 120) AS EndedAt, EndedBy FROM BusinessDayLog WHERE BusinessDate = @date");
     
     if (result.recordset.length > 0) {
       res.json({ success: true, data: result.recordset[0] });
@@ -180,7 +352,7 @@ router.get("/day-log", async (req, res) => {
       // Check if DateEntry has a started day for this date (Self-Healing)
       const dateEntryRes = await pool.request()
         .input("date", sql.Date, date)
-        .query("SELECT username, CreatedDate FROM DateEntry WHERE StartDate = @date");
+        .query("SELECT username, CONVERT(VARCHAR(19), CreatedDate, 120) AS CreatedDate FROM DateEntry WHERE StartDate = @date");
       
       if (dateEntryRes.recordset.length > 0) {
         const entry = dateEntryRes.recordset[0];
@@ -188,7 +360,7 @@ router.get("/day-log", async (req, res) => {
         await pool.request()
           .input("date", sql.Date, date)
           .input("username", sql.VarChar(30), entry.username || "admin")
-          .input("createdDate", sql.DateTime, entry.CreatedDate || new Date())
+          .input("createdDate", sql.VarChar(19), entry.CreatedDate)
           .query(`
             INSERT INTO BusinessDayLog (BusinessDate, StartedAt, StartedBy)
             VALUES (@date, @createdDate, @username)
@@ -197,7 +369,7 @@ router.get("/day-log", async (req, res) => {
         res.json({
           success: true,
           data: {
-            StartedAt: entry.CreatedDate || new Date(),
+            StartedAt: entry.CreatedDate,
             StartedBy: entry.username || "admin",
             EndedAt: null,
             EndedBy: null
@@ -217,11 +389,11 @@ router.get("/day-log", async (req, res) => {
 router.get("/day-history", async (req, res) => {
   try {
     const { date, fromDate, toDate } = req.query;
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const request = pool.request();
 
     let query = `
-      SELECT AuditId, BusinessDate, EventType, EventTime, ActionBy, Remarks
+      SELECT AuditId, BusinessDate, EventType, CONVERT(VARCHAR(19), EventTime, 120) AS EventTime, ActionBy, Remarks
       FROM BusinessDayAuditLog
     `;
 
@@ -260,7 +432,7 @@ router.get('/check', authenticateToken, async (req, res) => {
 
     console.log('📡 Check settlement:', { outletId, date });
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request()
       .input('outletId', sql.Int, outletId)
       .input('settlementDate', sql.Date, date)
@@ -290,7 +462,7 @@ router.get('/opening-cash', authenticateToken, async (req, res) => {
       outletId = 1;
     }
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request()
       .input('outletId', sql.Int, outletId)
       .input('settlementDate', sql.Date, date)
@@ -333,7 +505,7 @@ router.post('/opening-cash', authenticateToken, async (req, res) => {
     }
 
     const openingCashJSON = JSON.stringify({ notes, coins });
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
 
     await pool.request()
       .input('outletId', sql.Int, outletId)
@@ -373,7 +545,7 @@ router.get('/physical-cash', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Invalid outletId' });
     }
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request()
       .input('outletId', sql.Int, outletId)
       .input('settlementDate', sql.Date, date)
@@ -412,7 +584,7 @@ router.post('/physical-cash', authenticateToken, async (req, res) => {
     }
 
     const physicalCashJSON = JSON.stringify({ notes, coins });
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
 
     await pool.request()
       .input('outletId', sql.Int, outletId)
@@ -457,7 +629,7 @@ router.post('/finalize', authenticateToken, async (req, res) => {
       paynow: paynowAmount || 0, valuecard: valueCardAmount || 0
     });
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
 
     // Check if already settled
     const checkResult = await pool.request()
@@ -532,7 +704,7 @@ router.get('/denominations', authenticateToken, async (req, res) => {
   try {
     const type = req.query.type === 'CLOSE' ? 'CLOSE' : 'OPEN';
     const { date, screenType } = req.query;
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const request = pool.request();
 
     let query = `
@@ -574,7 +746,7 @@ router.post('/save-denominations', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Invalid denominations data' });
     }
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const transaction = new sql.Transaction(pool);
     await transaction.begin();
 
@@ -699,21 +871,32 @@ router.post('/save-denominations', authenticateToken, async (req, res) => {
 router.get('/cash-out/:terminal', authenticateToken, async (req, res) => {
   try {
     const { terminal } = req.params;
-    const { fromDate, toDate } = req.query;
-    const pool = getPool();
+    const { fromDate, toDate, userId } = req.query;
+    const pool = req.pool || req.db || getPool();
     const request = pool.request();
 
-    let dateFilter = "COALESCE(start_date, CAST(CashOutDate as DATE)) = CAST(GETDATE() as DATE)";
+    let dateFilter = "COALESCE(CAST(CashOutDate as DATE), start_date) = CAST(GETDATE() as DATE)";
     if (fromDate && toDate) {
       request.input("fromDate", sql.Date, new Date(fromDate));
       request.input("toDate", sql.Date, new Date(toDate));
-      dateFilter = "COALESCE(start_date, CAST(CashOutDate as DATE)) BETWEEN @fromDate AND @toDate";
+      dateFilter = "COALESCE(CAST(CashOutDate as DATE), start_date) BETWEEN @fromDate AND @toDate";
+    }
+
+    let userFilter = "";
+    if (userId && userId !== "ALL" && userId !== "0") {
+      request.input("userIdParam", sql.VarChar, userId);
+      userFilter = ` AND (
+        LOWER(LTRIM(RTRIM(CreatedBy))) = LOWER(LTRIM(RTRIM(@userIdParam))) 
+        OR TRY_CAST(CreatedBy AS NVARCHAR(50)) = @userIdParam
+        OR CreatedBy IN (SELECT UserName FROM UserMaster WHERE CAST(UserId AS NVARCHAR(50)) = @userIdParam OR LOWER(LTRIM(RTRIM(UserName))) = LOWER(LTRIM(RTRIM(@userIdParam))) OR LOWER(LTRIM(RTRIM(FullName))) = LOWER(LTRIM(RTRIM(@userIdParam))))
+        OR CreatedBy IN (SELECT FullName FROM UserMaster WHERE CAST(UserId AS NVARCHAR(50)) = @userIdParam OR LOWER(LTRIM(RTRIM(UserName))) = LOWER(LTRIM(RTRIM(@userIdParam))) OR LOWER(LTRIM(RTRIM(FullName))) = LOWER(LTRIM(RTRIM(@userIdParam))))
+      )`;
     }
 
     let query = `
       SELECT CashOutId, CashOutNo, CashOutDate, Amount, Reason, Remarks, PaymentMode, ReferenceNo, TerminalCode, CreatedBy, CreatedOn, start_date, AttachmentUrl
       FROM CashOutEntry 
-      WHERE ${dateFilter}
+      WHERE ${dateFilter}${userFilter}
     `;
 
     query += ` ORDER BY CreatedOn DESC`;
@@ -730,15 +913,28 @@ router.get('/cash-out/:terminal', authenticateToken, async (req, res) => {
 router.get('/cash-in/:terminal', authenticateToken, async (req, res) => {
   try {
     const { terminal } = req.params;
-    const { fromDate, toDate } = req.query;
-    const pool = getPool();
+    const { fromDate, toDate, userId } = req.query;
+    const pool = req.pool || req.db || getPool();
     const request = pool.request();
 
-    let dateFilter = "COALESCE(start_date, CAST(CashInDate as DATE)) = CAST(GETDATE() as DATE)";
+    let dateFilter = "COALESCE(CAST(CashInDate as DATE), start_date) = CAST(GETDATE() as DATE)";
     if (fromDate && toDate) {
       request.input("fromDate", sql.Date, new Date(fromDate));
       request.input("toDate", sql.Date, new Date(toDate));
-      dateFilter = "COALESCE(start_date, CAST(CashInDate as DATE)) BETWEEN @fromDate AND @toDate";
+      dateFilter = "COALESCE(CAST(CashInDate as DATE), start_date) BETWEEN @fromDate AND @toDate";
+    }
+
+    let userFilter = "";
+    if (userId && userId !== "ALL" && userId !== "0") {
+      request.input("userIdParam", sql.VarChar, userId);
+      userFilter = ` AND (
+        LOWER(LTRIM(RTRIM(ci.CreatedBy))) = LOWER(LTRIM(RTRIM(@userIdParam))) 
+        OR TRY_CAST(ci.CreatedBy AS NVARCHAR(50)) = @userIdParam 
+        OR LOWER(LTRIM(RTRIM(sh.CashierId))) = LOWER(LTRIM(RTRIM(@userIdParam))) 
+        OR TRY_CAST(sh.CashierId AS NVARCHAR(50)) = @userIdParam
+        OR ci.CreatedBy IN (SELECT UserName FROM UserMaster WHERE CAST(UserId AS NVARCHAR(50)) = @userIdParam OR LOWER(LTRIM(RTRIM(UserName))) = LOWER(LTRIM(RTRIM(@userIdParam))) OR LOWER(LTRIM(RTRIM(FullName))) = LOWER(LTRIM(RTRIM(@userIdParam))))
+        OR ci.CreatedBy IN (SELECT FullName FROM UserMaster WHERE CAST(UserId AS NVARCHAR(50)) = @userIdParam OR LOWER(LTRIM(RTRIM(UserName))) = LOWER(LTRIM(RTRIM(@userIdParam))) OR LOWER(LTRIM(RTRIM(FullName))) = LOWER(LTRIM(RTRIM(@userIdParam))))
+      )`;
     }
 
     let query = `
@@ -771,7 +967,7 @@ router.get('/cash-in/:terminal', authenticateToken, async (req, res) => {
       LEFT JOIN SettlementHeader sh ON ci.ReferenceNo = CAST(sh.SettlementID AS VARCHAR(50))
       LEFT JOIN CustomerCreditTransactions cct ON ci.ReferenceNo = CAST(cct.SettlementId AS VARCHAR(50))
       LEFT JOIN PaymentTransactionDetails ptd ON ci.ReferenceNo = CAST(ptd.PaymentTransactionId AS VARCHAR(50))
-      WHERE ${dateFilter.replace(/start_date/g, 'ci.start_date').replace(/CashInDate/g, 'ci.CashInDate')}
+      WHERE ${dateFilter.replace(/start_date/g, 'ci.start_date').replace(/CashInDate/g, 'ci.CashInDate')}${userFilter}
     `;
 
     query += ` ORDER BY ci.CreatedOn DESC`;
@@ -793,8 +989,8 @@ router.post('/cash-in', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Valid amount is required' });
     }
 
-    const createdBy = req.user?.userName || req.user?.username || 'Admin';
-    const pool = getPool();
+    const createdBy = req.body.createdBy || req.user?.userName || req.user?.username || req.user?.id || req.user?.userId || 'Admin';
+    const pool = req.pool || req.db || getPool();
 
     const targetDate = date ? new Date(date) : new Date();
     const dateStr = targetDate.toISOString().slice(0, 10).replace(/-/g, '');
@@ -831,7 +1027,7 @@ router.post('/cash-in', authenticateToken, async (req, res) => {
 router.delete('/cash-in/:id', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     await pool.request()
       .input('CashInId', sql.UniqueIdentifier, id)
       .query('DELETE FROM CashInEntry WHERE CashInId = @CashInId');
@@ -854,7 +1050,7 @@ router.put('/cash-in/:id', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Valid amount is required' });
     }
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request()
       .input('CashInId', sql.UniqueIdentifier, id)
       .input('Amount', sql.Decimal(18, 2), amount)
@@ -894,8 +1090,8 @@ router.post('/cash-out', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Valid amount is required' });
     }
 
-    const createdBy = req.user?.userName || req.user?.username || 'Admin';
-    const pool = getPool();
+    const createdBy = req.body.createdBy || req.user?.userName || req.user?.username || req.user?.id || req.user?.userId || 'Admin';
+    const pool = req.pool || req.db || getPool();
 
     // Generate simple auto-incrementing/timestamp-based CashOutNo
     const targetDate = date ? new Date(date) : new Date();
@@ -939,7 +1135,7 @@ router.put('/cash-out/:id', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Valid amount is required' });
     }
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request()
       .input('CashOutId', sql.UniqueIdentifier, id)
       .input('Amount', sql.Decimal(18, 2), amount)
@@ -974,7 +1170,7 @@ router.put('/cash-out/:id', authenticateToken, async (req, res) => {
 router.delete('/cash-out/:id', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params;
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const result = await pool.request()
       .input('CashOutId', sql.UniqueIdentifier, id)
       .query(`
@@ -1000,7 +1196,7 @@ router.delete('/cash-out/:id', authenticateToken, async (req, res) => {
 router.get('/artist-cashbox', authenticateToken, async (req, res) => {
   try {
     const { fromDate, toDate } = req.query;
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const request = pool.request();
 
     let query = `SELECT * FROM ArtistCashBox`;
@@ -1031,7 +1227,7 @@ router.post('/artist-cashbox', authenticateToken, async (req, res) => {
       });
     }
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const transaction = new sql.Transaction(pool);
     await transaction.begin();
 
@@ -1221,7 +1417,7 @@ router.post('/artist-cashbox', authenticateToken, async (req, res) => {
 router.delete('/artist-cashbox/:id', authenticateToken, async (req, res) => {
   try {
     const { id } = req.params; // CashBoxId
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     
     // First, find the SettlementID associated with this CashBoxId
     const findRes = await pool.request()
@@ -1271,7 +1467,7 @@ router.delete('/artist-cashbox/:id', authenticateToken, async (req, res) => {
 
 router.get('/artist-list', authenticateToken, async (req, res) => {
   try {
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
 
     const result = await pool.request().query(`
       SELECT
@@ -1301,7 +1497,7 @@ router.get('/artist-list', authenticateToken, async (req, res) => {
 router.get('/artist-sales', authenticateToken, async (req, res) => {
   try {
     const { fromDate, toDate } = req.query;
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const request = pool.request();
     
     // Set fallback date parameters if none provided
@@ -1347,7 +1543,7 @@ router.get('/artist-sales', authenticateToken, async (req, res) => {
 // joined with TargetAmount from dishOrderItemShare
 router.get('/artist-target-live', authenticateToken, async (req, res) => {
   try {
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const { fromDate, toDate } = req.query;
 
     const parsedFrom = fromDate ? new Date(fromDate) : new Date();
@@ -1478,7 +1674,7 @@ router.post('/artist-target', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'dishId, targetAmount, fromDate, and toDate are required' });
     }
 
-    const pool = getPool();
+    const pool = req.pool || req.db || getPool();
     const parsedFrom = new Date(fromDate);
     const parsedTo = new Date(toDate);
     

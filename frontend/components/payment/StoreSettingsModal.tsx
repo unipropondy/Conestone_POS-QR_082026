@@ -30,7 +30,6 @@ const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
   const { settings, fetchSettings, updateSettings } = usePaymentSettingsStore();
   const { user } = useAuthStore();
 
-  const [upiId, setUpiId] = useState(settings.upiId || "");
   const [shopName, setShopName] = useState(settings.shopName || "");
   const [qrCodeUrl, setQrCodeUrl] = useState(settings.payNowQrUrl || "");
 
@@ -38,14 +37,16 @@ const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const passwordInputRef = React.useRef<TextInput>(null);
 
   useEffect(() => {
     if (visible) {
-      setUpiId(settings.upiId || "");
       setShopName(settings.shopName || "");
       setQrCodeUrl(settings.payNowQrUrl || "");
       setPassword("");
       setIsUnlocked(false);
+      const t = setTimeout(() => passwordInputRef.current?.focus(), 120);
+      return () => clearTimeout(t);
     }
   }, [visible, settings]);
 
@@ -124,7 +125,6 @@ const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          upiId: upiId.trim(),
           shopName: shopName.trim(),
           qrCodeUrl: qrCodeUrl,
           enableKOT: currentData.EnableKOT !== undefined ? currentData.EnableKOT : 1,
@@ -138,12 +138,15 @@ const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
           SVCIdentification: currentData.SVCIdentification !== undefined ? currentData.SVCIdentification : 1,
           enableKDSPrint: currentData.EnableKDSPrint !== undefined ? currentData.EnableKDSPrint : 1,
           enableCombo: currentData.EnableCombo !== undefined ? currentData.EnableCombo : 1,
+          userName: user?.userName || user?.fullName || "",
+          userId: user?.userId || "",
+          userRole: user?.roleName || user?.role || "",
         }),
       });
 
       const data = await response.json();
       if (data.success) {
-        updateSettings({ upiId, shopName, payNowQrUrl: qrCodeUrl });
+        updateSettings({ shopName, payNowQrUrl: qrCodeUrl });
         Alert.alert("Success", "Settings updated successfully!");
         onClose();
       } else {
@@ -157,7 +160,12 @@ const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide">
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onShow={() => !isUnlocked && setTimeout(() => passwordInputRef.current?.focus(), 80)}
+    >
       <View style={styles.overlay}>
         {!isUnlocked ? (
           <View style={styles.passwordBox}>
@@ -166,6 +174,7 @@ const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
               Enter password to edit payment settings
             </Text>
             <TextInput
+              ref={passwordInputRef}
               style={styles.input}
               placeholder="Enter Password"
               placeholderTextColor="#A0AEC0"
@@ -219,23 +228,6 @@ const StoreSettingsModal: React.FC<StoreSettingsModalProps> = ({
                 />
               </View>
 
-              <Text style={[styles.sectionTitle, { marginTop: 20 }]}>
-                UPI Configuration
-              </Text>
-              <View style={styles.field}>
-                <Text style={styles.label}>UPI ID (Dynamic QR)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={upiId}
-                  onChangeText={setUpiId}
-                  placeholder="e.g. shopname@okaxis"
-                  placeholderTextColor="#A0AEC0"
-                  autoCapitalize="none"
-                />
-                <Text style={styles.helper}>
-                  Used to generate dynamic QR codes with exact amounts.
-                </Text>
-              </View>
 
               <View
                 style={{

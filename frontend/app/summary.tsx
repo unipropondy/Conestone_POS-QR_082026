@@ -1,7 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
-import React, { useEffect, useMemo, useState } from "react";
+import { usePathname } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -96,7 +96,8 @@ export default function SummaryScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { showToast } = useToast();
-  const isFocused = useIsFocused();
+  const pathname = usePathname();
+  const isFocused = pathname === "/summary";
 
   const context = useOrderContextStore((state) => state.currentOrder);
   const activeOrder = context ? findActiveOrder(context) : undefined;
@@ -172,14 +173,18 @@ export default function SummaryScreen() {
   const [rewardSearchResults, setRewardSearchResults] = useState<any[]>([]);
   const [isSearchingRewards, setIsSearchingRewards] = useState(false);
 
-  const tableState = context?.tableId
-    ? useTableStatusStore.getState().tableMap[context.tableId.toLowerCase()]
-    : null;
+  const tableState = useTableStatusStore((s: any) => {
+    if (!context?.tableId) return null;
+    const cleanId = String(context.tableId).replace(/^\{|\}$/g, "").trim().toLowerCase();
+    return s.tableMap[cleanId] || (s.tables || []).find((t: any) => String(t.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase() === cleanId) || null;
+  });
 
-  const handleLoyaltyLookup = async (phoneToSearch?: string) => {
+  const handleLoyaltyLookup = useCallback(async (phoneToSearch?: string, silent: boolean = false) => {
     let targetPhone = phoneToSearch || loyaltyPhone;
     if (!targetPhone || targetPhone.trim() === "") {
-      showToast({ type: "warning", message: "Enter Phone", subtitle: "Please input a valid phone number" });
+      if (!silent) {
+        showToast({ type: "warning", message: "Enter Phone", subtitle: "Please input a valid phone number" });
+      }
       return;
     }
     if (!phoneToSearch) {
@@ -199,29 +204,33 @@ export default function SummaryScreen() {
         if (data.customer.Name) {
           setLoyaltyName(data.customer.Name);
         }
-        showToast({
-          type: "success",
-          message: data.exists ? "Customer Found" : "New Customer Enrolled",
-          subtitle: data.exists ? `Visits: ${data.customer.VisitCount} (Lifetime: ${data.customer.TotalVisits || 0})` : "First visit recorded upon checkout"
-        });
+        if (!silent) {
+          showToast({
+            type: "success",
+            message: data.exists ? "Customer Found" : "New Customer Enrolled",
+            subtitle: data.exists ? `Visits: ${data.customer.VisitCount} (Lifetime: ${data.customer.TotalVisits || 0})` : "First visit recorded upon checkout"
+          });
 
-        if (data.customer.RewardPending === 1 || data.customer.VisitCount === 9) {
-          Alert.alert(
-            "Loyalty Reward",
-            "🎉 Customer is eligible for a free food reward.",
-            [{ text: "OK" }]
-          );
+          if (data.customer.RewardPending === 1 || data.customer.VisitCount === 9) {
+            Alert.alert(
+              "Loyalty Reward",
+              "🎉 Customer is eligible for a free food reward.",
+              [{ text: "OK" }]
+            );
+          }
         }
-      } else {
+      } else if (!silent) {
         showToast({ type: "error", message: "Lookup Failed", subtitle: data.error || "Failed to search customer" });
       }
     } catch (err: any) {
       console.error("Loyalty lookup error:", err);
-      showToast({ type: "error", message: "Error connecting to server" });
+      if (!silent) {
+        showToast({ type: "error", message: "Error connecting to server" });
+      }
     } finally {
       setIsSearchingLoyalty(false);
     }
-  };
+  }, [loyaltyPhone, selectedCountry, showToast]);
 
   const handleSearchPhone = async (text: string) => {
     setLoyaltyPhone(text);
@@ -385,19 +394,191 @@ export default function SummaryScreen() {
     }
   }, [showLoyaltyModal]);
 
+  const settings = useCompanySettingsStore((state: any) => state.settings);
+  const currencySymbol = settings.currencySymbol || "$";
+  const gstRate = (settings.gstPercentage || 0) / 100;
+  const isTakeawayOrder = context?.orderType === "TAKEAWAY";
+  const scRate = isTakeawayOrder ? 0 : (settings.serviceChargePercentage || 0) / 100;
+  const twScRate = (settings.twServiceChargePercentage || 0) / 100;
+
+  const enableKOT = useGeneralSettingsStore((s: any) => s.settings.enableKOT);
+  const enableCheckoutBill = useGeneralSettingsStore((s: any) => s.settings.enableCheckoutBill);
+  const showLoyalty = useGeneralSettingsStore((s: any) => s.settings.showLoyalty !== false);
+  const showRewardPoints = useGeneralSettingsStore((s: any) => s.settings.showRewardPoints !== false);
+  const showPromoCode = useGeneralSettingsStore((s: any) => s.settings.showPromoCode !== false);
+
+  // Re-fetch General Settings whenever screen is focused to ensure toggle state is fresh
   useEffect(() => {
-    const phone = (activeOrder as any)?.mobileNo || (activeOrder as any)?.MobileNo || (tableState as any)?.mobileNo || (tableState as any)?.MobileNo || "";
-    const name = (activeOrder as any)?.customerName || (activeOrder as any)?.CustomerName || (tableState as any)?.customerName || (tableState as any)?.CustomerName || "";
-    if (phone && phone.trim() !== "") {
-      const parsed = parsePhone(phone);
-      setSelectedCountry(parsed.country);
-      setLoyaltyPhone(parsed.rest);
-      handleLoyaltyLookup(phone);
+    if (isFocused) {
+      useGeneralSettingsStore.getState().fetchSettings().catch(() => {});
     }
-    if (name && name.trim() !== "") {
+  }, [isFocused]);
+
+  // 🎯 UNIFIED CUSTOMER AUTO-SELECTION FOR QR & REGISTERED ORDERS
+  const lastAutoSelectedRef = useRef<string>("");
+
+  const autoSelectCustomer = useCallback(
+    async (cust: {
+      customerId?: string;
+      mobileNo?: string;
+      customerName?: string;
+    }) => {
+      // 1. Read General Settings toggle: When Loyalty Feature is OFF, auto-selection must not run
+      const genSettings = useGeneralSettingsStore.getState().settings;
+      const isLoyaltyEnabled = genSettings.showLoyalty !== false;
+      const isRewardEnabled = genSettings.showRewardPoints !== false;
+
+      if (!isLoyaltyEnabled) {
+        console.log("🎯 [Summary] Auto-selection skipped: Loyalty Feature is turned OFF in General Settings");
+        return;
+      }
+
+      const id = (cust.customerId || "").trim();
+      const phone = (cust.mobileNo || "").trim();
+      const name = (cust.customerName || "").trim();
+
+      // If both ID and phone are empty, or explicitly anonymous guest with no ID/phone, preserve guest/manual flow
+      if (!id && !phone) return;
+      if (!id && !phone && (!name || name.toLowerCase() === "guest")) return;
+
+      const key = `${id}__${phone}`;
+      if (lastAutoSelectedRef.current === key) return;
+      lastAutoSelectedRef.current = key;
+
+      console.log("🎯 [Summary] Auto-selecting customer (Loyalty Feature is ON):", { id, phone, name });
+
+      try {
+        const token = useAuthStore.getState().token;
+        let effectivePhone = phone;
+        let effectiveName = name && name.toLowerCase() !== "guest" ? name : "";
+
+        // Fetch Member for Reward Points & Member Info (only if Reward Points Feature is enabled)
+        if (isRewardEnabled) {
+          const lookupUrl = `${API_URL}/api/rewards/members/by-id-or-phone?id=${encodeURIComponent(id)}&phone=${encodeURIComponent(phone)}`;
+          const res = await fetch(lookupUrl, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          });
+          const data = await res.json();
+
+          if (data.success && data.member) {
+            setRewardMember(data.member);
+            if (data.member.Phone) effectivePhone = data.member.Phone;
+            if (data.member.Name) effectiveName = data.member.Name;
+          }
+        }
+
+        // Select Loyalty and load visits & reward eligibility silently
+        if (effectivePhone) {
+          const parsed = parsePhone(effectivePhone);
+          setSelectedCountry(parsed.country);
+          setLoyaltyPhone(parsed.rest);
+          handleLoyaltyLookup(effectivePhone, true);
+        }
+
+        if (effectiveName) {
+          setLoyaltyName(effectiveName);
+        }
+      } catch (err) {
+        console.error("🎯 [Summary] autoSelectCustomer error:", err);
+      }
+    },
+    [handleLoyaltyLookup],
+  );
+
+  // If Loyalty Feature toggle is turned OFF, clear auto-selected customer to preserve manual/empty flow
+  useEffect(() => {
+    if (!showLoyalty) {
+      lastAutoSelectedRef.current = "";
+      setLoyaltyCustomer(null);
+      setRewardMember(null);
+      setLoyaltyPhone("");
+      setLoyaltyName("");
+    }
+  }, [showLoyalty]);
+
+  // If Reward Points toggle is turned OFF, unlink rewardMember
+  useEffect(() => {
+    if (!showRewardPoints && rewardMember) {
+      setRewardMember(null);
+    }
+  }, [showRewardPoints]);
+
+  const currentContextId = useCartStore((s: any) => s.currentContextId);
+  const cart = useCartStore((s: any) => (currentContextId ? s.carts[currentContextId] : undefined) || EMPTY_ARRAY);
+  const orderCustomer = useCartStore((s: any) => (currentContextId ? s.orderCustomers?.[currentContextId] : undefined));
+
+  // Trigger customer auto-selection whenever activeOrder, tableState, or orderCustomer is available (if toggle is ON)
+  useEffect(() => {
+    if (!showLoyalty) return; // Skip auto-selection when toggle is OFF
+    const custId =
+      (activeOrder as any)?.customerId ||
+      (activeOrder as any)?.CustomerId ||
+      orderCustomer?.customerId ||
+      "";
+    const phone =
+      (activeOrder as any)?.mobileNo ||
+      (activeOrder as any)?.MobileNo ||
+      orderCustomer?.mobileNo ||
+      (tableState as any)?.mobileNo ||
+      (tableState as any)?.MobileNo ||
+      "";
+    const name =
+      (activeOrder as any)?.customerName ||
+      (activeOrder as any)?.CustomerName ||
+      orderCustomer?.customerName ||
+      (tableState as any)?.customerName ||
+      (tableState as any)?.CustomerName ||
+      "";
+
+    if (custId || (phone && phone.trim() !== "")) {
+      autoSelectCustomer({ customerId: custId, mobileNo: phone, customerName: name });
+    } else if (name && name.trim() !== "" && name.toLowerCase() !== "guest") {
       setLoyaltyName(name);
     }
-  }, [activeOrder, tableState]);
+  }, [activeOrder, tableState, orderCustomer, showLoyalty, autoSelectCustomer]);
+
+  // Unified customer name for summary header and bill summary
+  const effectiveCustomerName =
+    loyaltyCustomer?.Name ||
+    loyaltyName ||
+    rewardMember?.Name ||
+    (activeOrder as any)?.customerName ||
+    (activeOrder as any)?.CustomerName ||
+    orderCustomer?.customerName ||
+    (tableState as any)?.customerName ||
+    (tableState as any)?.CustomerName ||
+    "";
+
+  // QR Session Matcher for same-device web testing (if toggle is ON)
+  useEffect(() => {
+    if (!showLoyalty) return; // Skip auto-selection when toggle is OFF
+    if (Platform.OS === "web" && typeof window !== "undefined" && window.localStorage && !rewardMember) {
+      try {
+        const savedUserStr = localStorage.getItem("qr_pos_user");
+        if (savedUserStr) {
+          const savedUser = JSON.parse(savedUserStr);
+          const savedTableId = localStorage.getItem("qr_pos_table_id");
+          const savedTableNo = localStorage.getItem("qr_pos_table_no");
+          const currentTableId = context?.tableId;
+          const currentTableNo = context?.tableNo;
+
+          const matchesTable =
+            (currentTableId && savedTableId && currentTableId.toLowerCase() === savedTableId.toLowerCase()) ||
+            (currentTableNo && savedTableNo && String(currentTableNo).toLowerCase() === String(savedTableNo).toLowerCase());
+
+          if (matchesTable && (savedUser.MemberId || savedUser.CustomerId || savedUser.phone)) {
+            autoSelectCustomer({
+              customerId: savedUser.CustomerId || savedUser.MemberId || savedUser.UserId,
+              mobileNo: savedUser.phone || savedUser.Phone || savedUser.mobileNo,
+              customerName: savedUser.name || savedUser.Name || savedUser.customerName,
+            });
+          }
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+  }, [context?.tableId, context?.tableNo, rewardMember, showLoyalty, autoSelectCustomer]);
 
   useEffect(() => {
     if (params.autoPay === "true" && context) {
@@ -407,24 +588,11 @@ export default function SummaryScreen() {
         params: {
           mobileNo: loyaltyPhone ? `${selectedCountry.code} ${loyaltyPhone.trim()}` : "",
           customerName: loyaltyName || "",
+          rewardMemberId: rewardMember?.MemberId || "",
         },
       });
     }
-  }, [params.autoPay, context, loyaltyPhone, selectedCountry, loyaltyName]);
-
-  const settings = useCompanySettingsStore((state: any) => state.settings);
-  const currencySymbol = settings.currencySymbol || "$";
-  const gstRate = (settings.gstPercentage || 0) / 100;
-  const scRate = (settings.serviceChargePercentage || 0) / 100;
-
-  const enableKOT = useGeneralSettingsStore((s: any) => s.settings.enableKOT);
-  const enableCheckoutBill = useGeneralSettingsStore((s: any) => s.settings.enableCheckoutBill);
-  const showLoyalty = useGeneralSettingsStore((s: any) => s.settings.showLoyalty !== false);
-  const showRewardPoints = useGeneralSettingsStore((s: any) => s.settings.showRewardPoints !== false);
-  const showPromoCode = useGeneralSettingsStore((s: any) => s.settings.showPromoCode !== false);
-
-  const currentContextId = useCartStore((s: any) => s.currentContextId);
-  const cart = useCartStore((s: any) => (currentContextId ? s.carts[currentContextId] : undefined) || EMPTY_ARRAY);
+  }, [params.autoPay, context, loyaltyPhone, selectedCountry, loyaltyName, rewardMember]);
   
   const currentTableOrderId = useCartStore((s: any) => context?.tableId ? s.tableOrderIds[context.tableId] : undefined);
   const displayOrderId = currentTableOrderId || activeOrder?.orderId;
@@ -444,7 +612,7 @@ export default function SummaryScreen() {
   }, []);
 
   useEffect(() => {
-    // 1. Sync official Order ID from DB
+    // 1. Sync official Order ID and customer from DB
     if (context?.tableId) {
       fetch(`${API_URL}/api/tables/${context.tableId}`)
         .then((res) => res.json())
@@ -455,10 +623,18 @@ export default function SummaryScreen() {
               .getState()
               .setTableOrderId(context.tableId!, oid);
           }
+          if (data.success && data.table) {
+            const custId = data.table.customerId || data.table.CustomerId;
+            const phone = data.table.mobileNo || data.table.MobileNo;
+            const name = data.table.customerName || data.table.CustomerName;
+            if (showLoyalty && (custId || (phone && String(phone).trim() !== ""))) {
+              autoSelectCustomer({ customerId: custId, mobileNo: phone, customerName: name });
+            }
+          }
         })
         .catch((err) => console.error("Summary ID sync error:", err));
     }
-  }, [activeOrder]);
+  }, [activeOrder, context?.tableId, showLoyalty, autoSelectCustomer]);
 
   // Load saved SC override and takeaway charge for this order whenever focused
   useEffect(() => {
@@ -660,7 +836,7 @@ export default function SummaryScreen() {
 
       // 🚀 INSTANT SYNC AND CLEAR FOR ALL SOURCE TABLES
       for (const table of sourceTables) {
-        useCartStore.getState().clearTableSession(table.tableId);
+        useCartStore.getState().clearTableSession(table.tableId, table.section, table.tableNo);
         useTableStatusStore.getState().updateTableStatus(
           table.tableId,
           table.section,
@@ -671,6 +847,17 @@ export default function SummaryScreen() {
           undefined,
           0
         );
+
+        // Also close in activeOrdersStore
+        const matchingOrder = activeSessions.find(
+          (o: any) =>
+            o.context?.orderType === "DINE_IN" &&
+            String(o.context.section || "").trim().toLowerCase() === String(table.section || "").trim().toLowerCase() &&
+            String(o.context.tableNo || "").trim().toLowerCase() === String(table.tableNo || "").trim().toLowerCase()
+        );
+        if (matchingOrder?.orderId) {
+          useActiveOrdersStore.getState().closeActiveOrder(matchingOrder.orderId);
+        }
       }
 
       await useCartStore.getState().fetchCartFromDB(context.tableId);
@@ -879,6 +1066,8 @@ export default function SummaryScreen() {
       setCustomCancelReason("");
       setCancelPassword("");
 
+      // 🐛 FIX: Capture section BEFORE clearing context so we can navigate back to correct tab
+      const cancelTargetSection = context?.section || (context?.orderType === "TAKEAWAY" ? "TAKEAWAY" : "SECTION_1");
       setTimeout(() => {
         // Local State cleanup
         if (context && activeOrder) {
@@ -904,7 +1093,7 @@ export default function SummaryScreen() {
             );
           }
         }
-        router.replace("/(tabs)/category");
+        router.replace({ pathname: "/(tabs)/category", params: { section: cancelTargetSection } });
       }, 500);
     } catch (error: any) {
       console.error("Cancel error:", error);
@@ -1101,14 +1290,14 @@ export default function SummaryScreen() {
           memberRewardBalance: String(rewardMember?.RewardCredit || 0),
         };
 
-        await UniversalPrinter.printCheckoutBill(
+        UniversalPrinter.printCheckoutBill(
           saleData,
           user?.userId || "SYSTEM",
           discountInfo ? {
             ...discountInfo,
             amount: partDiscountAmount,
           } : undefined,
-        );
+        ).catch((e) => console.error(`Split part ${i} print error:`, e));
       }
 
       showToast({
@@ -1287,7 +1476,7 @@ export default function SummaryScreen() {
 
   const takeawayCharges = settings.takeawayCharges || 0;
 
-  const { grossTotal, totalItemDiscount, totalFocAmount, scEligibleSubtotal, calcTakeawayChargeAmt, takeawayQty, hasMixedTWCharges, singleTWRate } = useMemo(() => {
+  const { grossTotal, totalItemDiscount, totalFocAmount, scEligibleSubtotal, twScEligibleSubtotal, calcTakeawayChargeAmt, takeawayQty, hasMixedTWCharges, singleTWRate } = useMemo(() => {
     let firstRate: number | null = null;
     let mixed = false;
 
@@ -1312,7 +1501,7 @@ export default function SummaryScreen() {
 
       const itemSubtotal = baseTotal - itemDiscount;
       const itemFocAmount = item.isFoc ? itemSubtotal : 0;
-      const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway || (item as any).isTakeaway === true || (item as any).IsTakeaway === true || String((item as any).isTakeaway) === "1" || String((item as any).IsTakeaway) === "1";
+      const isTakeawayItem = isTakeawayOrder || Boolean(item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway || (item as any).isTakeaway === true || (item as any).IsTakeaway === true || String((item as any).isTakeaway) === "1" || String((item as any).IsTakeaway) === "1" || String((item as any).isTakeAway) === "1" || String((item as any).IsTakeAway) === "1");
       const isSC = !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true || Number(item.IsServiceCharge) === 1 || item.IsServiceCharge === true);
       
       let itemTWCharge = 0;
@@ -1333,10 +1522,11 @@ export default function SummaryScreen() {
         totalItemDiscount: acc.totalItemDiscount + itemDiscount,
         totalFocAmount: acc.totalFocAmount + itemFocAmount,
         scEligibleSubtotal: acc.scEligibleSubtotal + (isSC && !item.isFoc ? itemSubtotal : 0),
+        twScEligibleSubtotal: acc.twScEligibleSubtotal + (isTakeawayItem && !item.isFoc ? itemSubtotal : 0),
         calcTakeawayChargeAmt: acc.calcTakeawayChargeAmt + (isTakeawayItem && !item.isFoc ? itemTWCharge : 0),
         takeawayQty: acc.takeawayQty + (isTakeawayItem && !item.isFoc ? item.qty : 0),
       };
-    }, { grossTotal: 0, totalItemDiscount: 0, totalFocAmount: 0, scEligibleSubtotal: 0, calcTakeawayChargeAmt: 0, takeawayQty: 0 });
+    }, { grossTotal: 0, totalItemDiscount: 0, totalFocAmount: 0, scEligibleSubtotal: 0, twScEligibleSubtotal: 0, calcTakeawayChargeAmt: 0, takeawayQty: 0 });
 
     return {
       ...reduced,
@@ -1371,6 +1561,13 @@ export default function SummaryScreen() {
     return Math.max(0, scEligibleSubtotal - proportion * discountAmount);
   }, [scEligibleSubtotal, subtotal, totalFocAmount, discountAmount]);
 
+  const twScEligibleNet = useMemo(() => {
+    const payableSubtotal = Math.max(0, subtotal - totalFocAmount);
+    if (payableSubtotal <= 0) return 0;
+    const proportion = twScEligibleSubtotal / payableSubtotal;
+    return Math.max(0, twScEligibleSubtotal - proportion * discountAmount);
+  }, [twScEligibleSubtotal, subtotal, totalFocAmount, discountAmount]);
+
   const billDiscountProportion = useMemo(() => {
     if (!discountInfo?.applied) return 0;
     if (discountInfo.type === "percentage") {
@@ -1385,9 +1582,17 @@ export default function SummaryScreen() {
     return calcTakeawayChargeAmt * (1 - billDiscountProportion);
   }, [takeawayChargeApplied, calcTakeawayChargeAmt, billDiscountProportion]);
 
-  const serviceChargeAmount = useMemo(
+  const dineInServiceChargeAmt = useMemo(
     () => (scReduced ? 0 : scEligibleNet * scRate),
-    [scEligibleNet, scRate, scReduced],
+    [scReduced, scEligibleNet, scRate],
+  );
+  const twServiceChargeAmt = useMemo(
+    () => (scReduced ? 0 : twScEligibleNet * twScRate),
+    [scReduced, twScEligibleNet, twScRate],
+  );
+  const serviceChargeAmount = useMemo(
+    () => dineInServiceChargeAmt + twServiceChargeAmt,
+    [dineInServiceChargeAmt, twServiceChargeAmt],
   );
   const taxableAmount = useMemo(() => netAfterDiscount + serviceChargeAmount + currentTakeawayCharge, [netAfterDiscount, serviceChargeAmount, currentTakeawayCharge]);
   const gstAmountRaw = useMemo(() => taxableAmount * gstRate, [taxableAmount, gstRate]);
@@ -1689,6 +1894,14 @@ export default function SummaryScreen() {
                       </Text>
                     </View>
                   )}
+                  {!!(effectiveCustomerName && effectiveCustomerName.toLowerCase() !== "guest") && (
+                    <View style={[styles.tableBadge, { backgroundColor: "#FFF7ED", borderColor: "#F97316", borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 4 }]}>
+                      <Ionicons name="person" size={12} color="#EA580C" />
+                      <Text style={[styles.tableBadgeText, { color: "#EA580C", fontFamily: Fonts.bold }]}>
+                        {effectiveCustomerName}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 {/* Scrollable Action Buttons */}
@@ -1755,6 +1968,14 @@ export default function SummaryScreen() {
                         <Text style={styles.tableBadgeText}>
                           {formatSection(context.section || "")} • T
                           {context.tableNo}
+                        </Text>
+                      </View>
+                    )}
+                    {!!(effectiveCustomerName && effectiveCustomerName.toLowerCase() !== "guest") && (
+                      <View style={[styles.tableBadge, { backgroundColor: "#FFF7ED", borderColor: "#F97316", borderWidth: 1, flexDirection: "row", alignItems: "center", gap: 4 }]}>
+                        <Ionicons name="person" size={12} color="#EA580C" />
+                        <Text style={[styles.tableBadgeText, { color: "#EA580C", fontFamily: Fonts.bold }]}>
+                          {effectiveCustomerName}
                         </Text>
                       </View>
                     )}
@@ -1865,24 +2086,46 @@ export default function SummaryScreen() {
                             .join("  ·  ")}
                         </Text>
                       )}
-                     {item.isCombo && item.comboSelections && Array.isArray(item.comboSelections) &&
-                      item.comboSelections
-                        .filter((group: any) => group.items && group.items.length > 0)
-                        .map((group: any, gIdx: number) => (
-                          <View key={`g-${gIdx}`} style={{ marginTop: 2, paddingLeft: 2 }}>
-                            <Text style={[styles.sub, { fontFamily: Fonts.bold, color: Theme.primary }]}>
-                              {group.groupName}:
-                            </Text>
-                            {(group.items || []).map((opt: any, oIdx: number) => {
-                              const effectiveAdd = (parseFloat(opt.surcharge || 0) + parseFloat(opt.dishPrice || 0));
-                              return (
-                                <Text key={`o-${oIdx}`} style={[styles.sub, { paddingLeft: 6 }]}>
-                                  ↳ {opt.name}{effectiveAdd > 0 ? ` (+$${effectiveAdd.toFixed(2)})` : ""}
-                                </Text>
-                              );
-                            })}
-                          </View>
-                        ))}
+                     {/* Combo Included Dishes Display */}
+                     {item.isCombo && (() => {
+                       const sym = currencySymbol || "$";
+                       const dishItems: string[] = [];
+
+                       if (Array.isArray(item.comboSelections) && item.comboSelections.length > 0) {
+                         item.comboSelections.forEach((group: any) => {
+                           const opts = group.items || group.options || [];
+                           if (Array.isArray(opts)) {
+                             opts.forEach((opt: any) => {
+                               const optName = typeof opt === "string" ? opt : (opt.name || opt.DishName || opt.dishName || opt.Name);
+                               if (optName) {
+                                 const surcharge = parseFloat(opt.surcharge || 0) + parseFloat(opt.dishPrice || 0);
+                                 dishItems.push(`${optName}${surcharge > 0 ? ` (+${sym}${surcharge.toFixed(2)})` : ""}`);
+                               }
+                             });
+                           }
+                         });
+                       }
+
+                       if (dishItems.length === 0 && (item.Description || item.description || item.note || item.notes)) {
+                         const descText = item.Description || item.description || item.note || item.notes || "";
+                         if (descText && !descText.toLowerCase().includes("combo promotion")) {
+                           const parts = descText.split(/[\+\|•\n,]/).map((s: string) => s.trim().replace(/^[•\-\*]\s*/, "")).filter(Boolean);
+                           if (parts.length > 0) {
+                             dishItems.push(...parts);
+                           }
+                         }
+                       }
+
+                       if (dishItems.length === 0) return null;
+
+                       return (
+                         <View style={{ marginTop: 2, paddingLeft: 2 }}>
+                           <Text style={[styles.sub, { color: "#64748b", fontFamily: Fonts.medium }]}>
+                             {dishItems.join(" • ")}
+                           </Text>
+                         </View>
+                       );
+                     })()}
                     {isSC && settings.serviceChargePercentage > 0 && item.status !== "VOIDED" && (
                       <Text style={[styles.sub, { color: Theme.primary, fontFamily: Fonts.bold, marginTop: 4 }]}>
                         Item Service Charge ({settings.serviceChargePercentage}%): {currencySymbol}{(() => {
@@ -2183,6 +2426,31 @@ export default function SummaryScreen() {
                   );
                 })()}
 
+                {/* 👤 CUSTOMER INFO DISPLAY (for guest / QR / non-member diners) */}
+                {!loyaltyCustomer && !rewardMember && !!(effectiveCustomerName && effectiveCustomerName.toLowerCase() !== "guest") && (
+                  <View
+                    style={{
+                      backgroundColor: "#FFF7ED",
+                      borderColor: "#FDBA74",
+                      borderWidth: 1,
+                      borderRadius: 10,
+                      padding: 12,
+                      marginBottom: 12,
+                      gap: 4,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Ionicons name="person-circle" size={18} color="#EA580C" />
+                      <Text style={{ fontSize: 13, fontFamily: Fonts.black, color: Theme.textPrimary, flex: 1 }}>
+                        Customer: {effectiveCustomerName}
+                      </Text>
+                      <View style={{ backgroundColor: "#FFEDD5", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                        <Text style={{ fontSize: 10, fontFamily: Fonts.bold, color: "#EA580C" }}>QR Diner</Text>
+                      </View>
+                    </View>
+                  </View>
+                )}
+
                 <View
                   style={[
                     styles.summaryRow,
@@ -2317,7 +2585,7 @@ export default function SummaryScreen() {
                   </>
                 )}
 
-                {scRate > 0 && serviceChargeAmount > 0 && (
+                {scRate > 0 && dineInServiceChargeAmt > 0 && (
                   <View
                     style={[
                       styles.summaryRow,
@@ -2331,7 +2599,7 @@ export default function SummaryScreen() {
                         isPhone && !isLandscape && { fontSize: 13 },
                       ]}
                     >
-                      {allItemsHaveSC ? "Service Charge" : "Item Service Charge"} ({settings.serviceChargePercentage}%)
+                      {allItemsHaveSC ? "Service Charge" : "Item Service Charge"} ({settings.serviceChargePercentage || 0}%)
                     </Text>
                     <Text
                       style={[
@@ -2340,7 +2608,35 @@ export default function SummaryScreen() {
                       ]}
                     >
                       {currencySymbol}
-                      {serviceChargeAmount.toFixed(2)}
+                      {dineInServiceChargeAmt.toFixed(2)}
+                    </Text>
+                  </View>
+                )}
+
+                {twScRate > 0 && twServiceChargeAmt > 0 && (
+                  <View
+                    style={[
+                      styles.summaryRow,
+                      ((isLandscape && !isTablet) ||
+                        (isPhone && !isLandscape)) && { marginBottom: 6 },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.summaryLabel,
+                        isPhone && !isLandscape && { fontSize: 13 },
+                      ]}
+                    >
+                      TW Service Charge ({settings.twServiceChargePercentage || 0}%)
+                    </Text>
+                    <Text
+                      style={[
+                        styles.summaryValue,
+                        isPhone && !isLandscape && { fontSize: 13 },
+                      ]}
+                    >
+                      {currencySymbol}
+                      {twServiceChargeAmt.toFixed(2)}
                     </Text>
                   </View>
                 )}

@@ -154,6 +154,14 @@ async function initDB(pool) {
     // 🏆 REWARD POINTS: Add RewardPointDetails columns for backward compat if table already existed
     await runQuery("RewardPointDetails - PointsUsed", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'PointsUsed') ALTER TABLE [dbo].[RewardPointDetails] ADD PointsUsed DECIMAL(18,4) NOT NULL DEFAULT 0");
     await runQuery("RewardPointDetails - TransType", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'TransType') ALTER TABLE [dbo].[RewardPointDetails] ADD TransType NVARCHAR(20) NOT NULL DEFAULT 'EARN'");
+    await runQuery("RewardPointDetails - MemberId", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'MemberId') ALTER TABLE [dbo].[RewardPointDetails] ADD MemberId UNIQUEIDENTIFIER NULL");
+    await runQuery("RewardPointDetails - SettlementId", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'SettlementId') ALTER TABLE [dbo].[RewardPointDetails] ADD SettlementId UNIQUEIDENTIFIER NULL");
+    await runQuery("RewardPointDetails - BillNo", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'BillNo') ALTER TABLE [dbo].[RewardPointDetails] ADD BillNo NVARCHAR(50) NULL");
+    await runQuery("RewardPointDetails - BillAmount", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'BillAmount') ALTER TABLE [dbo].[RewardPointDetails] ADD BillAmount DECIMAL(18,2) NOT NULL DEFAULT 0");
+    await runQuery("RewardPointDetails - PointsEarned", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'PointsEarned') ALTER TABLE [dbo].[RewardPointDetails] ADD PointsEarned DECIMAL(18,4) NOT NULL DEFAULT 0");
+    await runQuery("RewardPointDetails - PayMode", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'PayMode') ALTER TABLE [dbo].[RewardPointDetails] ADD PayMode NVARCHAR(50) NULL");
+    await runQuery("RewardPointDetails - Remarks", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'Remarks') ALTER TABLE [dbo].[RewardPointDetails] ADD Remarks NVARCHAR(255) NULL");
+    await runQuery("RewardPointDetails - CreatedOn", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RewardPointDetails]') AND name = 'CreatedOn') ALTER TABLE [dbo].[RewardPointDetails] ADD CreatedOn DATETIME DEFAULT GETDATE()");
 
 
     // 2.1 CreditCustomerMaster (Dedicated Credit Accounts table separate from Members)
@@ -280,6 +288,7 @@ async function initDB(pool) {
     await runQuery("TableMaster - Pax", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[TableMaster]') AND name = 'Pax') ALTER TABLE [dbo].[TableMaster] ADD Pax INT NULL");
     await runQuery("TableMaster - PAYMENT_STATUS", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[TableMaster]') AND name = 'PAYMENT_STATUS') ALTER TABLE [dbo].[TableMaster] ADD PAYMENT_STATUS INT NULL");
 
+    await runQuery("TableMaster - Status type to INT", "IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[TableMaster]') AND name = 'Status' AND system_type_id = 104) BEGIN DECLARE @df VARCHAR(256); SELECT @df = name FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID('TableMaster') AND parent_column_id = COLUMNPROPERTY(OBJECT_ID('TableMaster'), 'Status', 'ColumnId'); IF @df IS NOT NULL EXEC('ALTER TABLE TableMaster DROP CONSTRAINT ' + @df); ALTER TABLE TableMaster ALTER COLUMN Status INT NULL; END");
     await runQuery("Create OrderSequences", `
       IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[OrderSequences]') AND type in (N'U'))
       BEGIN
@@ -347,7 +356,29 @@ async function initDB(pool) {
     await runQuery("CompanySettings - ServiceChargePercentage", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[CompanySettings]') AND name = 'ServiceChargePercentage') ALTER TABLE [dbo].[CompanySettings] ADD ServiceChargePercentage DECIMAL(18, 2) DEFAULT 0");
     await runQuery("CompanySettings - SVCIdentification", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[CompanySettings]') AND name = 'SVCIdentification') ALTER TABLE [dbo].[CompanySettings] ADD SVCIdentification BIT NOT NULL DEFAULT 1");
     await runQuery("CompanySettings - TakeawayCharges", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[CompanySettings]') AND name = 'TakeawayCharges') ALTER TABLE [dbo].[CompanySettings] ADD TakeawayCharges DECIMAL(18, 2) DEFAULT 0");
+    await runQuery("CompanySettings - TWServiceChargePercentage", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[CompanySettings]') AND name = 'TWServiceChargePercentage') ALTER TABLE [dbo].[CompanySettings] ADD TWServiceChargePercentage DECIMAL(10, 2) NULL");
     await runQuery("CompanySettings - LastBridgeHeartbeat", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[CompanySettings]') AND name = 'LastBridgeHeartbeat') ALTER TABLE [dbo].[CompanySettings] ADD LastBridgeHeartbeat DATETIME");
+
+    // 11.1 SettingsAuditLog Table Schema
+    await runQuery("Create SettingsAuditLog", `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SettingsAuditLog]') AND type in (N'U'))
+      BEGIN
+        CREATE TABLE [dbo].[SettingsAuditLog] (
+          [AuditId] UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
+          [Category] NVARCHAR(50) NOT NULL,
+          [FieldName] NVARCHAR(100) NOT NULL,
+          [FieldLabel] NVARCHAR(100) NOT NULL,
+          [OldValue] NVARCHAR(MAX) NULL,
+          [NewValue] NVARCHAR(MAX) NULL,
+          [ModifiedBy] NVARCHAR(100) NOT NULL,
+          [UserId] NVARCHAR(50) NULL,
+          [UserRole] NVARCHAR(50) NULL,
+          [CreatedAt] DATETIME DEFAULT DATEADD(MINUTE, 480, GETUTCDATE())
+        );
+        CREATE INDEX IX_SettingsAuditLog_CreatedAt ON [dbo].[SettingsAuditLog](CreatedAt DESC);
+        CREATE INDEX IX_SettingsAuditLog_Category ON [dbo].[SettingsAuditLog](Category);
+      END
+    `);
     await runQuery("AppSettings - EnableCheckoutFlow", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'EnableCheckoutFlow') ALTER TABLE [dbo].[AppSettings] ADD EnableCheckoutFlow BIT NOT NULL DEFAULT 1");
     await runQuery("AppSettings - EnableDirectProcessToPay", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'EnableDirectProcessToPay') ALTER TABLE [dbo].[AppSettings] ADD EnableDirectProcessToPay BIT NOT NULL DEFAULT 0");
     await runQuery("AppSettings - EnableDirectPaymentToProcess", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'EnableDirectPaymentToProcess') ALTER TABLE [dbo].[AppSettings] ADD EnableDirectPaymentToProcess BIT NOT NULL DEFAULT 0");
@@ -359,6 +390,8 @@ async function initDB(pool) {
     await runQuery("AppSettings - EnableComboPrint", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'EnableComboPrint') ALTER TABLE [dbo].[AppSettings] ADD EnableComboPrint BIT NOT NULL DEFAULT 0");
     await runQuery("AppSettings - EnableCookingInstructions", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'EnableCookingInstructions') ALTER TABLE [dbo].[AppSettings] ADD EnableCookingInstructions BIT NOT NULL DEFAULT 1");
     await runQuery("AppSettings - EnableReceiptPrint", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'EnableReceiptPrint') ALTER TABLE [dbo].[AppSettings] ADD EnableReceiptPrint BIT NOT NULL DEFAULT 1");
+    await runQuery("AppSettings - EnableKiosk", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'EnableKiosk') ALTER TABLE [dbo].[AppSettings] ADD EnableKiosk BIT NOT NULL DEFAULT 0");
+    await runQuery("AppSettings - MenuNavigationMode", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[AppSettings]') AND name = 'MenuNavigationMode') ALTER TABLE [dbo].[AppSettings] ADD MenuNavigationMode NVARCHAR(20) NOT NULL DEFAULT 'scroll'");
     await runQuery("RestaurantOrderCur - TakeawayCharge", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RestaurantOrderCur]') AND name = 'TakeawayCharge') ALTER TABLE [dbo].[RestaurantOrderCur] ADD TakeawayCharge DECIMAL(18, 2) DEFAULT 0");
     await runQuery("RestaurantOrder - TakeawayCharge", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RestaurantOrder]') AND name = 'TakeawayCharge') ALTER TABLE [dbo].[RestaurantOrder] ADD TakeawayCharge DECIMAL(18, 2) DEFAULT 0");
     await runQuery("SettlementHeader - TakeawayCharge", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND name = 'TakeawayCharge') ALTER TABLE [dbo].[SettlementHeader] ADD TakeawayCharge DECIMAL(18, 2) DEFAULT 0");
@@ -454,6 +487,34 @@ async function initDB(pool) {
           )
       END
     `);
+
+    // Upgrade: Add start_date column to PaymentTransactionDetails for business date alignment
+    await runQuery("Upgrade PaymentTransactionDetails - Add start_date", `
+      IF COL_LENGTH('dbo.PaymentTransactionDetails', 'start_date') IS NULL
+      BEGIN
+          ALTER TABLE [dbo].[PaymentTransactionDetails] ADD [start_date] DATE NULL
+      END
+    `);
+
+    // Backfill start_date for PaymentTransactionDetails
+    await runQuery("Backfill PaymentTransactionDetails start_date", `
+      UPDATE ptd
+      SET ptd.start_date = COALESCE(sh.start_date, CAST(sh.LastSettlementDate AS DATE))
+      FROM PaymentTransactionDetails ptd
+      JOIN SettlementHeader sh ON sh.SettlementID = ptd.ReferenceId
+      WHERE ptd.start_date IS NULL AND ptd.ReferenceType = 'BILL';
+
+      UPDATE ptd
+      SET ptd.start_date = cct.start_date
+      FROM PaymentTransactionDetails ptd
+      JOIN CustomerCreditTransactions cct ON cct.MemberId = ptd.ReferenceId AND cct.TransactionType = 'PAYMENT' AND cct.start_date IS NOT NULL
+      WHERE ptd.start_date IS NULL AND ptd.ReferenceType = 'MEMBER';
+
+      UPDATE PaymentTransactionDetails
+      SET start_date = CAST(CreatedDate AS DATE)
+      WHERE start_date IS NULL;
+    `);
+
 
     // 15. Create CustomerCreditTransactions table for credit and payment ledger history
     // Upgrade Detector: Drop old table format if missing new 'BillAmount' column
@@ -689,8 +750,144 @@ async function initDB(pool) {
       END
     `);
 
-    // 19. dishOrderItemShare updates
-    await runQuery("dishOrderItemShare - TargetAmount", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[dishOrderItemShare]') AND name = 'TargetAmount') ALTER TABLE [dbo].[dishOrderItemShare] ADD TargetAmount DECIMAL(18, 2) DEFAULT 0");
+    // Ensure start_date column exists across all settlement and sales tables
+    const tablesNeedingStartDate = [
+      'PaymentDetailCur',
+      'PaymentDetail',
+      'SettlementHeader',
+      'SettlementItemDetail',
+      'RestaurantInvoice',
+      'RestaurantInvoicecur',
+      'Restaurantorder',
+      'Restaurantordercur',
+      'Restaurantorderdetail',
+      'Restaurantorderdetailcur',
+      'CustomerCreditTransactions',
+      'Restaurantmodifierdetail',
+      'ArtistCashBox'
+    ];
+
+    for (const tbl of tablesNeedingStartDate) {
+      await runQuery(`${tbl} - start_date`, `
+        IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND type in (N'U'))
+        AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND name = 'start_date')
+        ALTER TABLE [dbo].[${tbl}] ADD [start_date] DATE NULL
+      `);
+    }
+
+    // Ensure Pax & related columns exist across all settlement and sales tables
+    const paxTables = [
+      'SettlementHeader',
+      'RestaurantInvoice',
+      'RestaurantInvoicecur',
+      'Restaurantorder',
+      'Restaurantordercur',
+      'TableMaster'
+    ];
+
+    for (const tbl of paxTables) {
+      await runQuery(`${tbl} - Pax`, `
+        IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND type in (N'U'))
+        AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND name = 'Pax')
+        ALTER TABLE [dbo].[${tbl}] ADD [Pax] INT NULL
+      `);
+    }
+
+    await runQuery("SettlementHeader - TotalPax", `
+      IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND type in (N'U'))
+      AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND name = 'TotalPax')
+      ALTER TABLE [dbo].[SettlementHeader] ADD [TotalPax] INT NULL
+    `);
+
+    await runQuery("SettlementHeader - GuestName", `
+      IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND type in (N'U'))
+      AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND name = 'GuestName')
+      ALTER TABLE [dbo].[SettlementHeader] ADD [GuestName] NVARCHAR(100) NULL
+    `);
+
+    await runQuery("SettlementHeader - TakeawayCharge", `
+      IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND type in (N'U'))
+      AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND name = 'TakeawayCharge')
+      ALTER TABLE [dbo].[SettlementHeader] ADD [TakeawayCharge] DECIMAL(18, 2) NULL DEFAULT 0
+    `);
+
+    await runQuery("SettlementHeader - VoidItemQty", `
+      IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND type in (N'U'))
+      AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND name = 'VoidItemQty')
+      ALTER TABLE [dbo].[SettlementHeader] ADD [VoidItemQty] DECIMAL(18, 3) NULL DEFAULT 0
+    `);
+
+    await runQuery("SettlementHeader - VoidItemAmount", `
+      IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND type in (N'U'))
+      AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[SettlementHeader]') AND name = 'VoidItemAmount')
+      ALTER TABLE [dbo].[SettlementHeader] ADD [VoidItemAmount] DECIMAL(18, 2) NULL DEFAULT 0
+    `);
+
+    // Ensure server and servermaster tables exist
+    await runQuery("Create server table", `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[server]') AND type in (N'U'))
+      BEGIN
+          CREATE TABLE [dbo].[server](
+              [SER_ID] [uniqueidentifier] NOT NULL PRIMARY KEY DEFAULT NEWID(),
+              [SER_NAME] [nvarchar](255) NOT NULL,
+              [CreatedBy] [uniqueidentifier] NULL,
+              [CreatedDate] [datetime] NULL DEFAULT GETDATE()
+          )
+      END
+    `);
+
+    await runQuery("Create servermaster table", `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[servermaster]') AND type in (N'U'))
+      BEGIN
+          CREATE TABLE [dbo].[servermaster](
+              [SER_ID] [uniqueidentifier] NOT NULL PRIMARY KEY DEFAULT NEWID(),
+              [SER_NAME] [nvarchar](255) NOT NULL,
+              [CreatedBy] [uniqueidentifier] NULL,
+              [CreatedDate] [datetime] NULL DEFAULT GETDATE()
+          )
+      END
+    `);
+
+    // Ensure IsSplitDish and IsGroupDish exist in DishMaster and Dish tables
+    const dishTables = ['DishMaster', 'Dish'];
+    for (const tbl of dishTables) {
+      await runQuery(`${tbl} - IsSplitDish`, `
+        IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND type in (N'U'))
+        AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND name = 'IsSplitDish')
+        ALTER TABLE [dbo].[${tbl}] ADD [IsSplitDish] INT NULL DEFAULT 0
+      `);
+
+      await runQuery(`${tbl} - IsGroupDish`, `
+        IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND type in (N'U'))
+        AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[${tbl}]') AND name = 'IsGroupDish')
+        ALTER TABLE [dbo].[${tbl}] ADD [IsGroupDish] INT NULL DEFAULT 0
+      `);
+    }
+
+    // 19. dishOrderItemShare table creation and updates
+    await runQuery("Create dishOrderItemShare table", `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[dishOrderItemShare]') AND type in (N'U'))
+      BEGIN
+          CREATE TABLE [dbo].[dishOrderItemShare](
+              [Id] [uniqueidentifier] NOT NULL PRIMARY KEY DEFAULT NEWID(),
+              [CustomerName] [varchar](255) NULL,
+              [IsSelected] [bit] NULL DEFAULT 1,
+              [CreatedDate] [datetime] NULL DEFAULT GETDATE(),
+              [Amount] [decimal](18, 2) NULL DEFAULT 0,
+              [FromDate] [date] NULL,
+              [ToDate] [date] NULL,
+              [DishId] [uniqueidentifier] NULL,
+              [OrderDishId] [uniqueidentifier] NULL,
+              [TargetAmount] [decimal](18, 2) NULL DEFAULT 0
+          )
+      END
+    `);
+
+    await runQuery("dishOrderItemShare - TargetAmount", `
+      IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[dishOrderItemShare]') AND type in (N'U'))
+      AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[dishOrderItemShare]') AND name = 'TargetAmount')
+      ALTER TABLE [dbo].[dishOrderItemShare] ADD TargetAmount DECIMAL(18, 2) DEFAULT 0
+    `);
 
     // 19.1 Create DateEntry table for Day Start/Day End tracking
     await runQuery("Create DateEntry table", `
@@ -721,6 +918,41 @@ async function initDB(pool) {
           )
       END
     `);
+
+    // --- Automated schema sync from reference database UCSPONDY ---
+    try {
+      const currentDb = String(pool.config?.database || "").trim();
+      const ucsPondyCheck = await pool.request().query("SELECT 1 FROM sys.databases WHERE name = 'UCSPONDY'");
+      if (ucsPondyCheck.recordset.length > 0 && currentDb && currentDb.toUpperCase() !== "UCSPONDY" && currentDb.toUpperCase() !== "UNIPRO") {
+        const missingCols = await pool.request().query(`
+          SELECT 
+            src.TABLE_NAME, 
+            src.COLUMN_NAME, 
+            src.DATA_TYPE, 
+            src.CHARACTER_MAXIMUM_LENGTH, 
+            src.NUMERIC_PRECISION, 
+            src.NUMERIC_SCALE
+          FROM UCSPONDY.INFORMATION_SCHEMA.COLUMNS src
+          JOIN INFORMATION_SCHEMA.TABLES tgt_tbl 
+            ON src.TABLE_NAME = tgt_tbl.TABLE_NAME AND tgt_tbl.TABLE_TYPE = 'BASE TABLE'
+          LEFT JOIN INFORMATION_SCHEMA.COLUMNS tgt
+            ON src.TABLE_NAME = tgt.TABLE_NAME AND src.COLUMN_NAME = tgt.COLUMN_NAME
+          WHERE tgt.COLUMN_NAME IS NULL
+        `);
+
+        for (const col of missingCols.recordset) {
+          let typeDef = col.DATA_TYPE.toUpperCase();
+          if (['VARCHAR', 'NVARCHAR', 'CHAR', 'NCHAR'].includes(typeDef)) {
+            typeDef += col.CHARACTER_MAXIMUM_LENGTH === -1 ? '(MAX)' : `(${col.CHARACTER_MAXIMUM_LENGTH || 255})`;
+          } else if (['DECIMAL', 'NUMERIC'].includes(typeDef)) {
+            typeDef += `(${col.NUMERIC_PRECISION || 18}, ${col.NUMERIC_SCALE || 2})`;
+          }
+          await runQuery(`Auto-Sync [${col.TABLE_NAME}].[${col.COLUMN_NAME}]`, `IF COL_LENGTH('dbo.${col.TABLE_NAME}', '${col.COLUMN_NAME}') IS NULL ALTER TABLE [dbo].[${col.TABLE_NAME}] ADD [${col.COLUMN_NAME}] ${typeDef} NULL`);
+        }
+      }
+    } catch (e) {
+      console.warn("[AutoSync] Cross-DB schema check warning:", e.message);
+    }
 
     // 19.3 Create BusinessDayAuditLog table for Day Start/End event audit log
     await runQuery("Create BusinessDayAuditLog table", `
@@ -1031,6 +1263,54 @@ async function initDB(pool) {
 
     // 27. Combo Meal Schema Migration
     await runQuery("DishMaster - IsCombo", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[DishMaster]') AND name = 'IsCombo') ALTER TABLE [dbo].[DishMaster] ADD IsCombo BIT NOT NULL DEFAULT 0");
+    await runQuery("DishMaster - Favourite / isFavourite", `
+      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[DishMaster]') AND name = 'Favourite')
+      BEGIN
+        IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[DishMaster]') AND name = 'isFavourite')
+        BEGIN
+          ALTER TABLE [dbo].[DishMaster] ADD Favourite BIT NOT NULL DEFAULT 0;
+          EXEC('UPDATE [dbo].[DishMaster] SET Favourite = isFavourite');
+        END
+        ELSE
+        BEGIN
+          ALTER TABLE [dbo].[DishMaster] ADD Favourite BIT NOT NULL DEFAULT 0;
+        END
+      END
+
+      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[DishMaster]') AND name = 'isFavourite')
+      BEGIN
+        ALTER TABLE [dbo].[DishMaster] ADD isFavourite BIT NOT NULL DEFAULT 0;
+        EXEC('UPDATE [dbo].[DishMaster] SET isFavourite = Favourite');
+      END
+    `);
+    // 28. PromotionMaster Schema Check
+    await runQuery("Create PromotionMaster table if not exists", `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[PromotionMaster]') AND type in (N'U'))
+      BEGIN
+        CREATE TABLE [dbo].[PromotionMaster] (
+          [PromotionId] INT IDENTITY(1,1) PRIMARY KEY,
+          [PromotionName] NVARCHAR(255) NULL,
+          [PromotionDescription] NVARCHAR(MAX) NULL,
+          [PromotionImageUrl] NVARCHAR(MAX) NULL,
+          [PromotionType] NVARCHAR(100) NULL,
+          [PromotionAmount] DECIMAL(18,2) NULL,
+          [DiscountValue] DECIMAL(18,2) NULL,
+          [StartDate] DATETIME NULL,
+          [EndDate] DATETIME NULL,
+          [StartTime] NVARCHAR(50) NULL,
+          [EndTime] NVARCHAR(50) NULL,
+          [Status] INT NOT NULL DEFAULT 1,
+          [CreatedOn] DATETIME DEFAULT GETDATE()
+        );
+      END
+    `);
+    await runQuery("PromotionMaster - PromotionImageUrl", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[PromotionMaster]') AND name = 'PromotionImageUrl') ALTER TABLE [dbo].[PromotionMaster] ADD PromotionImageUrl NVARCHAR(MAX) NULL");
+    await runQuery("PromotionMaster - PromotionType", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[PromotionMaster]') AND name = 'PromotionType') ALTER TABLE [dbo].[PromotionMaster] ADD PromotionType NVARCHAR(100) NULL");
+    await runQuery("PromotionMaster - PromotionAmount", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[PromotionMaster]') AND name = 'PromotionAmount') ALTER TABLE [dbo].[PromotionMaster] ADD PromotionAmount DECIMAL(18,2) NULL");
+    await runQuery("PromotionMaster - DiscountValue", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[PromotionMaster]') AND name = 'DiscountValue') ALTER TABLE [dbo].[PromotionMaster] ADD DiscountValue DECIMAL(18,2) NULL");
+    await runQuery("PromotionMaster - StartTime", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[PromotionMaster]') AND name = 'StartTime') ALTER TABLE [dbo].[PromotionMaster] ADD StartTime NVARCHAR(50) NULL");
+    await runQuery("PromotionMaster - EndTime", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[PromotionMaster]') AND name = 'EndTime') ALTER TABLE [dbo].[PromotionMaster] ADD EndTime NVARCHAR(50) NULL");
+
     await runQuery("PrintMaster - IsEnabled", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[PrintMaster]') AND name = 'IsEnabled') ALTER TABLE [dbo].[PrintMaster] ADD IsEnabled BIT NOT NULL DEFAULT 1");
     await runQuery("RestaurantOrderDetailCur - ComboDetailsJSON", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RestaurantOrderDetailCur]') AND name = 'ComboDetailsJSON') ALTER TABLE [dbo].[RestaurantOrderDetailCur] ADD ComboDetailsJSON NVARCHAR(MAX) NULL");
     await runQuery("RestaurantOrderDetail - ComboDetailsJSON", "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[RestaurantOrderDetail]') AND name = 'ComboDetailsJSON') ALTER TABLE [dbo].[RestaurantOrderDetail] ADD ComboDetailsJSON NVARCHAR(MAX) NULL");
@@ -1072,7 +1352,35 @@ async function initDB(pool) {
       END
     `);
 
-    console.log("✅ Database schema and performance indexes are up to date. (Rewards system active)");
+    // 29. Create NetsTerminalConfig table for NETS ECR II integration
+    await runQuery("Create NetsTerminalConfig table", `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[NetsTerminalConfig]') AND type in (N'U'))
+      BEGIN
+          CREATE TABLE [dbo].[NetsTerminalConfig](
+              [ConfigId] INT IDENTITY(1,1) PRIMARY KEY,
+              [InterfaceMode] NVARCHAR(20) NOT NULL DEFAULT 'LAN',
+              [TerminalIp] NVARCHAR(50) NOT NULL DEFAULT '192.168.9.38',
+              [TerminalPort] INT NOT NULL DEFAULT 7500,
+              [ComPort] NVARCHAR(20) NOT NULL DEFAULT 'COM1',
+              [BaudRate] INT NOT NULL DEFAULT 9600,
+              [CreditAcquirer] NVARCHAR(20) NOT NULL DEFAULT 'DBS',
+              [ReceiptMode] NVARCHAR(50) NOT NULL DEFAULT 'POS_PRINT_RP',
+              [OnlineTimeoutSec] INT NOT NULL DEFAULT 120,
+              [OfflineTimeoutSec] INT NOT NULL DEFAULT 60,
+              [LastUpdated] DATETIME NOT NULL DEFAULT GETDATE()
+          );
+
+          INSERT INTO [dbo].[NetsTerminalConfig] (
+              InterfaceMode, TerminalIp, TerminalPort, ComPort, BaudRate,
+              CreditAcquirer, ReceiptMode, OnlineTimeoutSec, OfflineTimeoutSec
+          ) VALUES (
+              'LAN', '192.168.9.38', 7500, 'COM1', 9600,
+              'DBS', 'POS_PRINT_RP', 120, 60
+          );
+      END
+    `);
+
+    console.log("✅ Database schema and performance indexes are up to date. (Rewards & NETS active)");
 
 
     // 🔄 Auto-sync kitchens to PrintMaster on every startup
@@ -1162,6 +1470,18 @@ async function syncKitchensToPrintMaster(pool) {
           VALUES (NEWID(), 'TakeAway', '192.168.0.20', '192.168.0.20', 3, 1, 'TakeAway', @code, 1, 1)
         `);
       console.log("🛠️ [KitchenSync] Auto-created default TakeAway Printer in PrintMaster.");
+    }
+
+    // --- 2.5 Ensure default Kiosk Receipt Printer (PrinterType = 5) ---
+    const kioskCheck = await pool.request()
+      .query("SELECT COUNT(*) as cnt FROM PrintMaster WHERE PrinterType = 5 AND IsActive = 1");
+    if (kioskCheck.recordset[0].cnt === 0) {
+      await pool.request()
+        .query(`
+          INSERT INTO PrintMaster (PrinterId, PrinterName, PrinterPath, PrinterIP, PrinterType, PrintSection, KitchenTypeName, KitchenTypeValue, IsActive, PrintCopy)
+          VALUES (NEWID(), 'Kiosk Receipt Printer', '', '', 5, 1, 'Kiosk Receipt', 10, 1, 1)
+        `);
+      console.log("🛠️ [KitchenSync] Auto-created default Kiosk Receipt Printer in PrintMaster.");
     }
 
     // --- 3. Fetch ALL active categories with their current KitchenTypeCode ---

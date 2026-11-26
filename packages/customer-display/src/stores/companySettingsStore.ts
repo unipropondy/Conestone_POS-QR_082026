@@ -31,6 +31,7 @@ export interface CompanySettings {
   gstPercentage: number;
   phone: string;
   email: string;
+  reportEmail: string;
   cashierName: string;
   currency: string;
   currencySymbol: string;
@@ -43,13 +44,14 @@ export interface CompanySettings {
   waiterRequired: boolean;
   holdOvertimeMinutes: number;
   serviceChargePercentage: number;
+  twServiceChargePercentage: number;
   takeawayCharges: number;
 }
 
 interface CompanySettingsState {
   settings: CompanySettings;
   loading: boolean;
-  fetchSettings: (userId: string) => Promise<void>;
+  fetchSettings: (userId?: string) => Promise<void>;
   updateSettings: (newSettings: Partial<CompanySettings>, userId?: string) => Promise<boolean>;
 }
 
@@ -60,6 +62,7 @@ const DEFAULT_SETTINGS: CompanySettings = {
   gstPercentage: 0,
   phone: '',
   email: '',
+  reportEmail: '',
   cashierName: '',
   currency: 'SGD',
   currencySymbol: '$',
@@ -72,6 +75,7 @@ const DEFAULT_SETTINGS: CompanySettings = {
   waiterRequired: true,
   holdOvertimeMinutes: 30,
   serviceChargePercentage: 0,
+  twServiceChargePercentage: 0,
   takeawayCharges: 0,
 };
 
@@ -81,7 +85,7 @@ export const useCompanySettingsStore = create<CompanySettingsState>()(
       settings: DEFAULT_SETTINGS,
       loading: false,
 
-      fetchSettings: async (userId: string) => {
+      fetchSettings: async (userId: string = "1") => {
         set({ loading: true });
         try {
           const response = await fetch(`${API_URL}/api/company-settings/1`);
@@ -97,6 +101,7 @@ export const useCompanySettingsStore = create<CompanySettingsState>()(
                 gstPercentage: parseFloat(s.GSTPercentage) || 0,
                 phone: s.Phone || '',
                 email: s.Email || '',
+                reportEmail: s.ReportEmail || '',
                 cashierName: s.CashierName || '',
                 currency: s.Currency || 'SGD',
                 currencySymbol: s.CurrencySymbol || '$',
@@ -109,6 +114,7 @@ export const useCompanySettingsStore = create<CompanySettingsState>()(
                 waiterRequired: s.WaiterRequired !== undefined ? !!s.WaiterRequired : true,
                 holdOvertimeMinutes: parseInt(s.HoldOvertimeMinutes) || 30,
                 serviceChargePercentage: parseFloat(s.ServiceChargePercentage) || 0,
+                twServiceChargePercentage: parseFloat(s.TWServiceChargePercentage) || 0,
                 takeawayCharges: parseFloat(s.TakeawayCharges) || 0,
               },
             });
@@ -138,6 +144,7 @@ export const useCompanySettingsStore = create<CompanySettingsState>()(
               GSTPercentage: updated.gstPercentage,
               Phone: updated.phone,
               Email: updated.email,
+              ReportEmail: updated.reportEmail,
               CashierName: updated.cashierName,
               Currency: updated.currency,
               CurrencySymbol: updated.currencySymbol,
@@ -150,6 +157,7 @@ export const useCompanySettingsStore = create<CompanySettingsState>()(
               WaiterRequired: updated.waiterRequired,
               HoldOvertimeMinutes: updated.holdOvertimeMinutes,
               ServiceChargePercentage: updated.serviceChargePercentage,
+              TWServiceChargePercentage: updated.twServiceChargePercentage,
               TakeawayCharges: updated.takeawayCharges,
             }),
           });

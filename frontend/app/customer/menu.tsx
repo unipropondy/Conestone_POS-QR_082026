@@ -25,6 +25,7 @@ import { API_URL } from "../../constants/Config";
 import { Ionicons } from "@expo/vector-icons";
 import { formatToSingaporeDate, formatToSingaporeTime } from "../../utils/timezoneHelper";
 import { useGeneralSettingsStore } from "../../stores/generalSettingsStore";
+import { isDishAvailableNow } from "../../utils/timeAvailabilityHelper";
 
 const { width } = Dimensions.get("window");
 
@@ -583,32 +584,7 @@ export default function CustomerMenuScreen() {
     const handleCartUpdated = (data: { tableId: string; source?: string }) => {
       const incomingId = String(data.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
       if (incomingId === tableId) {
-        if (data.source === "order_sent") {
-          // 🔴 ANOTHER USER PLACED AN ORDER: Aggressively wipe local NEW drafts so the
-          // merge logic in fetchCartFromDB won't re-add them (stops Place Order button staying visible).
-          const ctxId = useCartStore.getState().currentContextId;
-          if (ctxId) {
-            useCartStore.setState((state) => {
-              const existing = state.carts[ctxId] || [];
-              // Keep only server-confirmed items (SENT/READY/SERVED/HOLD/VOIDED)
-              const clearedCart = existing.filter((item: any) => item.status && item.status !== "NEW");
-              const newQtyMap: Record<string, number> = {};
-              clearedCart.forEach((item: any) => { newQtyMap[item.id] = (newQtyMap[item.id] || 0) + item.qty; });
-              return {
-                carts: { ...state.carts, [ctxId]: clearedCart },
-                cartQtyMap: { ...state.cartQtyMap, [ctxId]: newQtyMap },
-                // Reset lastLocalUpdate so the merge logic treats local items as stale
-                lastLocalUpdate: { ...state.lastLocalUpdate, [ctxId]: 0 },
-              };
-            });
-          }
-          // Force-fetch bypasses Latency Shield; stale local items won't re-appear
-          useCartStore.getState().fetchCartFromDB(orderContext.tableId!, true);
-        } else {
-          // 🟡 NORMAL CART UPDATE (item added/edited by same or other user):
-          // Gentle fetch — respects local edits, no wipe. Latency Shield is active.
-          useCartStore.getState().fetchCartFromDB(orderContext.tableId!);
-        }
+        useCartStore.getState().fetchCartFromDB(orderContext.tableId!, true);
       }
     };
 
@@ -641,9 +617,19 @@ export default function CustomerMenuScreen() {
     }
   }, [totalItems]);
 
-  // Load first kitchen by default
+  // Helper for Customer QR Menu IsPublished filtering:
+  // IsPublished = 0 (or false/null) -> SHOW (Published)
+  // IsPublished = 1 (or true/'1') -> EXCLUDE (Unpublished)
+  const isPublishedForQR = (val: any) => {
+    if (val === 1 || val === true || String(val) === '1') {
+      return false; // Exclude from QR menu
+    }
+    return true; // Show in QR menu
+  };
+
+  // Load first published kitchen by default
   useEffect(() => {
-    const published = kitchens.filter(k => k.IsPublished !== 1 && k.IsPublished !== true && k.IsPublished !== '1');
+    const published = kitchens.filter(k => isPublishedForQR(k.IsPublished));
     if (published.length > 0 && !selectedKitchenId) {
       setSelectedKitchenId(published[0].CategoryId);
     }
@@ -653,7 +639,7 @@ export default function CustomerMenuScreen() {
   useEffect(() => {
     if (selectedKitchenId) {
       fetchGroups(selectedKitchenId).then((groups) => {
-        const publishedGroups = groups.filter(g => g.IsPublished !== 1 && g.IsPublished !== true && g.IsPublished !== '1');
+        const publishedGroups = groups.filter(g => isPublishedForQR(g.IsPublished));
         setDishGroups(publishedGroups);
         if (publishedGroups && publishedGroups.length > 0) {
           setSelectedGroupId(publishedGroups[0].DishGroupId);
@@ -663,6 +649,32 @@ export default function CustomerMenuScreen() {
       });
     }
   }, [selectedKitchenId]);
+
+  // 🔌 Real-time Socket Listener for Menu Updates (e.g. IsPublished toggle = 1 or 0)
+  useEffect(() => {
+    const { socket: sharedSocket } = require("../../constants/socket");
+
+    const handleMenuUpdated = (data: any) => {
+      console.log("⚡ [QR Menu] Socket event received: menu_updated", data);
+      forceRefreshMenu().then(() => {
+        if (selectedKitchenId) {
+          fetchGroups(selectedKitchenId).then((groups) => {
+            const publishedGroups = groups.filter(g => isPublishedForQR(g.IsPublished));
+            setDishGroups(publishedGroups);
+            if (publishedGroups && publishedGroups.length > 0 && (!selectedGroupId || !publishedGroups.some(g => g.DishGroupId === selectedGroupId))) {
+              setSelectedGroupId(publishedGroups[0].DishGroupId);
+            }
+          });
+        }
+      });
+    };
+
+    sharedSocket.on("menu_updated", handleMenuUpdated);
+
+    return () => {
+      sharedSocket.off("menu_updated", handleMenuUpdated);
+    };
+  }, [selectedKitchenId, selectedGroupId]);
 
   if (isSessionClosed) {
     // Check if it's a mobile browser (can't close tabs programmatically)
@@ -699,17 +711,30 @@ export default function CustomerMenuScreen() {
     );
   }
 
+  // Live time ticker for auto dish disappearance/appearance based on AvailableTimeFrom/AvailableTimeTo
+  const [currentTime, setCurrentTime] = useState(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 15000); // Check every 15s for live auto update
+    return () => clearInterval(timer);
+  }, []);
+
   const filteredDishes = allDishes.filter((dish: any) => {
-    // Hide if unpublished on Dish, Category, or Group level for QR only
     const isPub = dish.IsPublished !== undefined ? dish.IsPublished : dish.isPublished;
     const catPub = dish.CategoryPublished !== undefined ? dish.CategoryPublished : dish.categoryPublished;
     const grpPub = dish.GroupPublished !== undefined ? dish.GroupPublished : dish.groupPublished;
 
-    if (
-      isPub == 1 || isPub === true || String(isPub) === '1' ||
-      catPub == 1 || catPub === true || String(catPub) === '1' ||
-      grpPub == 1 || grpPub === true || String(grpPub) === '1'
-    ) {
+    // Exclude if IsPublished = 1 on Dish, Category, or Group level
+    if (!isPublishedForQR(isPub) || !isPublishedForQR(catPub) || !isPublishedForQR(grpPub)) {
+      return false;
+    }
+
+    // Hide if outside AvailableTimeFrom and AvailableTimeTo range
+    const timeFrom = dish.AvailableTimeFrom || dish.availableTimeFrom;
+    const timeTo = dish.AvailableTimeTo || dish.availableTimeTo;
+    if (!isDishAvailableNow(timeFrom, timeTo, currentTime)) {
       return false;
     }
 
@@ -720,12 +745,23 @@ export default function CustomerMenuScreen() {
       return nameMatch || descMatch;
     }
     
-    // Check if the dish's group belongs to the currently selected category
-    const belongsToCategory = dishGroups.some(g => g.DishGroupId === dish.DishGroupId);
+    // Check if dish matches group (either primary DishGroupId or via DishGroupMapping)
+    const matchesDishGroupId = (groupId: string) => {
+      if (!groupId) return false;
+      if (dish.DishGroupId === groupId) return true;
+      if (dish.MappedGroupIds) {
+        const mappedArr = String(dish.MappedGroupIds).split(',').map(s => s.trim()).filter(Boolean);
+        return mappedArr.includes(groupId);
+      }
+      return false;
+    };
+
+    // Check if the dish belongs to any group in the currently selected category
+    const belongsToCategory = dishGroups.some(g => matchesDishGroupId(g.DishGroupId));
     
     // If a group is selected, match it; otherwise ensure it belongs to the selected category
     const matchesGroup = selectedGroupId
-      ? dish.DishGroupId === selectedGroupId
+      ? matchesDishGroupId(selectedGroupId)
       : belongsToCategory;
       
     return matchesGroup;
@@ -814,7 +850,7 @@ export default function CustomerMenuScreen() {
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
-          data={kitchens.filter(k => k.IsPublished !== 1 && k.IsPublished !== true && k.IsPublished !== '1')}
+          data={kitchens.filter(k => isPublishedForQR(k.IsPublished))}
           keyExtractor={(item) => item.CategoryId}
           renderItem={({ item }) => {
             const isSelected = selectedKitchenId === item.CategoryId;
@@ -1062,7 +1098,7 @@ export default function CustomerMenuScreen() {
                   <View>
                     <Text style={{ fontSize: 11, color: "#94A3B8", fontWeight: "700", textTransform: "uppercase" }}>Session Started</Text>
                     <Text style={{ fontSize: 14, fontWeight: "700", color: "#334155" }}>
-                      Today, {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      Today, {formatToSingaporeTime(new Date())}
                     </Text>
                   </View>
                 </View>

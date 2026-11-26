@@ -2,7 +2,7 @@
   "expo": {
     "name": "Smart POS",
     "slug": "pos-1",
-    "version": "3.0.0",
+    "version": "5.0.0",
     "orientation": "default",
     "icon": "./assets/images/logo_pos.png",
     "scheme": "restaurantapp",
@@ -18,11 +18,11 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FF8C00",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/logo_pos.png"
       },
-      "package": "com.unipro.pos",
-      "versionCode": 3,
+      "package": "com.unipro.smart_cafe",
+      "versionCode": 5,
       "permissions": [
         "INTERNET",
         "BLUETOOTH",
@@ -61,7 +61,10 @@
           }
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-audio",
+      "./plugins/withUniversalUsbPrinter.js",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -72,9 +75,9 @@
         "origin": false
       },
       "eas": {
-        "projectId": "169e2026-a2e3-42a7-9d79-c84e1b3ad17d"
+        "projectId": "5bb6afb3-f13c-4d31-8888-bacd54796371"
       }
     },
-    "owner": "unipro"
+    "owner": "javi06"
   }
 }
