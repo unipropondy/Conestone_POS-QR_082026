@@ -3175,6 +3175,10 @@ class UniversalPrinter {
           console.log(
             `🖨️ [UniversalPrinter] Printing KDS order (Printer IP: ${kdsPrinterIp || "default"})`,
           );
+          // If KOT was also queued, add a short pause so the printer's network board isn't hit with back-to-back sockets
+          if (shouldPrintKOT) {
+            await new Promise((r) => setTimeout(r, 450));
+          }
           await this.printKDSOrder(kdsData, "SYSTEM", kdsPrinterIp);
         } catch (kdsErr) {
           console.error("[UniversalPrinter] KDS backup print failed:", kdsErr);
