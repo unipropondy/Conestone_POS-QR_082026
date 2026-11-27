@@ -219,7 +219,7 @@ async function pollMenuPublishStatus() {
   } catch (err) {
     console.error("🔄 [DB Poller Menu] Error:", err.message);
   } finally {
-    setTimeout(pollMenuPublishStatus, 3000);
+    setTimeout(pollMenuPublishStatus, 30000);
   }
 }
 
@@ -344,14 +344,14 @@ async function pollTables() {
   } catch (err) {
     console.error("🔄 [DB Poller Sync] Error:", err.message);
   } finally {
-    // Schedule the next poll to execute 5 seconds after this one finished (prevents overlapping)
-    setTimeout(pollTables, 5000);
+    // Schedule the next poll to execute 15 seconds after this one finished (prevents overlapping and DB stress)
+    setTimeout(pollTables, 15000);
   }
 }
 
 // Start the pollers
-setTimeout(pollTables, 5000);
-setTimeout(pollMenuPublishStatus, 3000);
+setTimeout(pollTables, 10000);
+setTimeout(pollMenuPublishStatus, 15000);
 
 // ✅ Global Middleware
 app.use((req, res, next) => {
@@ -375,7 +375,21 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
   maxAge: '1d', 
   immutable: true
 }));
-app.use(express.static(path.join(__dirname, "dist")));
+
+// ⚡ Cache hashed static assets (like 5.9MB entry bundle) for 1 year; keep HTML fresh
+app.use("/_expo", express.static(path.join(__dirname, "dist/_expo"), {
+  maxAge: '1y',
+  immutable: true
+}));
+app.use(express.static(path.join(__dirname, "dist"), {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    } else if (filePath.includes('_expo') || /\.[a-f0-9]{8,}\./.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+  }
+}));
 
 // 🏢 Dynamic Tenancy Context Middleware (resolves company database per request)
 app.use("/api", tenancyMiddleware);

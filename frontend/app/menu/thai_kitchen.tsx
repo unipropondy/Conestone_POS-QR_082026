@@ -525,12 +525,12 @@ export default function MenuScreen() {
   const menuNavigationMode =
     useGeneralSettingsStore((s: any) => s.settings.menuNavigationMode) || "scroll";
   const [currentPage, setCurrentPage] = useState(1);
-  const DISHES_PER_PAGE = 16;
+  const DISHES_PER_PAGE = 20; // 5 columns x 4 rows
   const dishesScrollRef = React.useRef<any>(null);
 
   // Dish Group Pagination (when menuNavigationMode === 'prev_next')
   const [currentGroupPage, setCurrentGroupPage] = useState(1);
-  const GROUPS_PER_PAGE = 14; // 2 columns x 7 rows to display 14 dish groups per page and fill vertical space
+  const GROUPS_PER_PAGE = 8; // 1 column x 8 rows to display 8 dish groups per page vertically
 
   // Category Horizontal Scroll Navigation Ref & Measurements
   const categoryScrollRef = React.useRef<ScrollView>(null);
@@ -730,8 +730,8 @@ export default function MenuScreen() {
       ? usableWidth * 0.38
       : width * 0.62;
 
-  // Dish group column width on the left
-  const groupsColumnWidth = isTablet ? (width > 1200 ? 280 : 250) : (isLandscape ? 220 : 200);
+  // Dish group column width on the left (single column 1-per-row layout)
+  const groupsColumnWidth = isTablet ? (width > 1200 ? 165 : 150) : (isLandscape ? 140 : 130);
 
   // Main width for portrait fallback
   const mainWidth = showCart
@@ -743,8 +743,8 @@ export default function MenuScreen() {
     ? Math.max(200, (showCart ? usableWidth - cartWidth : usableWidth) - groupsColumnWidth - 20)
     : usableWidth;
 
-  // 4 columns in landscape, 2 columns in tablet portrait, 1 column in mobile portrait
-  const columns = isLandscape ? 4 : (isTablet ? 2 : 1);
+  // 5 columns in landscape, 3 columns in tablet portrait, 1 column in mobile portrait
+  const columns = isLandscape ? 5 : (isTablet ? 3 : 1);
   const gap = isLandscape ? 6 : (isPhone ? 8 : 10);
   const cardWidth = isLandscape
     ? Math.floor((centerDishesWidth - 16 - gap * (columns - 1)) / columns)
@@ -1807,8 +1807,8 @@ export default function MenuScreen() {
                           index,
                         })}
                         removeClippedSubviews={Platform.OS === "android"}
-                        initialNumToRender={16}
-                        maxToRenderPerBatch={16}
+                        initialNumToRender={20}
+                        maxToRenderPerBatch={20}
                         windowSize={5}
                         contentContainerStyle={[
                           isLandscape ? styles.dishesListLandscapePadding : styles.listPadding,
@@ -3223,12 +3223,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   dishGroupCard2Col: {
-    width: (Platform.OS === "web" ? "calc(50% - 3px)" : "48.5%") as any,
+    width: "100%",
     backgroundColor: "#F8FAFC",
     borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    minHeight: 46,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: "#F1F5F9",
     flexDirection: "row",

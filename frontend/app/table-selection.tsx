@@ -32,6 +32,7 @@ type TableItem = {
   currentOrderId?: string;
   lockedByName?: string;
   customerName?: string;
+  pax?: number;
   StartTime?: string | number;
 };
 
@@ -105,6 +106,7 @@ export default function TableSelectionScreen() {
         currentOrderId: item.currentOrderId,
         lockedByName: item.lockedByName,
         customerName: item.customerName || item.CustomerName,
+        pax: item.pax ? Number(item.pax) : undefined,
         StartTime: item.StartTime,
       }));
 
@@ -128,14 +130,45 @@ export default function TableSelectionScreen() {
   );
 
   useEffect(() => {
-    const handleTableSync = () => {
+    const handleTableStatusUpdated = (payload: any) => {
+      if (!payload) return;
+      const cleanTargetId = String(payload.tableId || "").replace(/^\{|\}$/g, "").trim().toLowerCase();
+      const targetNo = String(payload.tableNo || "").trim();
+
+      setTables((prevTables) => {
+        const idx = prevTables.findIndex(
+          (t) => (cleanTargetId && t.id === cleanTargetId) || (targetNo && t.label === targetNo)
+        );
+        if (idx === -1) {
+          // New table or unlisted, refresh full table list
+          fetchTables();
+          return prevTables;
+        }
+        const updated = [...prevTables];
+        const existing = updated[idx];
+        updated[idx] = {
+          ...existing,
+          Status: payload.status !== undefined ? Number(payload.status) : existing.Status,
+          totalAmount: payload.totalAmount !== undefined ? Number(payload.totalAmount) : existing.totalAmount,
+          currentOrderId: payload.orderId !== undefined ? (payload.orderId === "EMPTY" ? undefined : payload.orderId) : existing.currentOrderId,
+          customerName: payload.customerName !== undefined ? payload.customerName : existing.customerName,
+          pax: payload.pax !== undefined ? payload.pax : existing.pax,
+          lockedByName: payload.lockedByName !== undefined ? payload.lockedByName : existing.lockedByName,
+          StartTime: payload.startTime !== undefined ? payload.startTime : existing.StartTime,
+        };
+        return updated;
+      });
+    };
+
+    const handleConfigSync = () => {
       fetchTables();
     };
-    socket.on("table_status_updated", handleTableSync);
-    socket.on("table_config_updated", handleTableSync);
+
+    socket.on("table_status_updated", handleTableStatusUpdated);
+    socket.on("table_config_updated", handleConfigSync);
     return () => {
-      socket.off("table_status_updated", handleTableSync);
-      socket.off("table_config_updated", handleTableSync);
+      socket.off("table_status_updated", handleTableStatusUpdated);
+      socket.off("table_config_updated", handleConfigSync);
     };
   }, []);
 
