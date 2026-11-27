@@ -2578,11 +2578,21 @@ class UniversalPrinter {
 
     let orderDiscount =
       finalDiscountInfo?.amount || saleData.discountAmount || 0;
+
+    // If orderDiscount equals totalItemDiscount (or totalItemDiscount is already all of it),
+    // it's the exact same item discount being passed as discountAmount, not an extra order discount.
+    if (totalItemDiscount > 0 && Math.abs(orderDiscount - totalItemDiscount) < 0.01) {
+      orderDiscount = 0;
+    } else if (totalItemDiscount > 0 && orderDiscount > totalItemDiscount) {
+      orderDiscount = orderDiscount - totalItemDiscount;
+    }
+
     if (
       orderDiscount === 0 &&
       finalDiscountInfo &&
       finalDiscountInfo.applied !== false &&
-      finalDiscountInfo.value > 0
+      finalDiscountInfo.value > 0 &&
+      totalItemDiscount === 0
     ) {
       const subtotalPostItemDisc = Math.max(0, grossTotal - totalItemDiscount);
       if (finalDiscountInfo.type === "percentage") {
