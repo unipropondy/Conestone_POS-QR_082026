@@ -2305,15 +2305,15 @@ router.get("/cart/:tableId", async (req, res) => {
           pm.PrinterPath as PrinterIP,
           ISNULL(dish.isServiceCharge, 1) as isServiceCharge,
           dish.Imageid as Image
-        FROM RestaurantOrderDetailCur d 
-        JOIN RestaurantOrderCur h ON d.OrderId = h.OrderId 
-        LEFT JOIN DishMaster dish ON d.DishId = dish.DishId
-        LEFT JOIN DishGroupMaster dgm ON dish.DishGroupId = dgm.DishGroupId
-        LEFT JOIN CategoryMaster cat ON dgm.CategoryId = cat.CategoryId
-        LEFT JOIN CategoryKitchenType ckt ON dgm.CategoryId = ckt.CategoryId
+        FROM RestaurantOrderDetailCur d WITH (NOLOCK)
+        JOIN RestaurantOrderCur h WITH (NOLOCK) ON d.OrderId = h.OrderId 
+        LEFT JOIN DishMaster dish WITH (NOLOCK) ON d.DishId = dish.DishId
+        LEFT JOIN DishGroupMaster dgm WITH (NOLOCK) ON dish.DishGroupId = dgm.DishGroupId
+        LEFT JOIN CategoryMaster cat WITH (NOLOCK) ON dgm.CategoryId = cat.CategoryId
+        LEFT JOIN CategoryKitchenType ckt WITH (NOLOCK) ON dgm.CategoryId = ckt.CategoryId
         LEFT JOIN (
           SELECT *, ROW_NUMBER() OVER(PARTITION BY KitchenTypeValue ORDER BY PrinterId) as rn 
-          FROM PrintMaster WHERE IsActive = 1 AND IsEnabled = 1 AND PrinterType = 2
+          FROM PrintMaster WITH (NOLOCK) WHERE IsActive = 1 AND IsEnabled = 1 AND PrinterType = 2
         ) pm ON CAST(ckt.KitchenTypeCode AS VARCHAR(50)) = CAST(pm.KitchenTypeValue AS VARCHAR(50)) AND pm.rn = 1
         ${whereClause}
         ORDER BY d.CreatedOn ASC
@@ -3272,17 +3272,17 @@ router.get("/active-kitchen", async (req, res) => {
         ISNULL(h.IsTentNumber, 0) as IsTentNumber,
         tm.PAYMENT_STATUS, tm.Status,
         h.CustomerId, ISNULL(NULLIF(tm.CustomerName, 'Guest'), h.CustomerName) as CustomerName, h.MobileNo
-      FROM RestaurantOrderDetailCur d 
-      JOIN RestaurantOrderCur h ON d.OrderId = h.OrderId 
-      LEFT JOIN DishMaster dish ON d.DishId = dish.DishId
-      LEFT JOIN DishGroupMaster dgm ON dish.DishGroupId = dgm.DishGroupId
-      LEFT JOIN CategoryMaster cat ON dgm.CategoryId = cat.CategoryId
-      LEFT JOIN CategoryKitchenType ckt ON dgm.CategoryId = ckt.CategoryId
+      FROM RestaurantOrderDetailCur d WITH (NOLOCK)
+      JOIN RestaurantOrderCur h WITH (NOLOCK) ON d.OrderId = h.OrderId 
+      LEFT JOIN DishMaster dish WITH (NOLOCK) ON d.DishId = dish.DishId
+      LEFT JOIN DishGroupMaster dgm WITH (NOLOCK) ON dish.DishGroupId = dgm.DishGroupId
+      LEFT JOIN CategoryMaster cat WITH (NOLOCK) ON dgm.CategoryId = cat.CategoryId
+      LEFT JOIN CategoryKitchenType ckt WITH (NOLOCK) ON dgm.CategoryId = ckt.CategoryId
       LEFT JOIN (
         SELECT *, ROW_NUMBER() OVER(PARTITION BY KitchenTypeValue ORDER BY PrinterId) as rn
-        FROM PrintMaster WHERE IsActive = 1 AND IsEnabled = 1 AND PrinterType = 2
+        FROM PrintMaster WITH (NOLOCK) WHERE IsActive = 1 AND IsEnabled = 1 AND PrinterType = 2
       ) pm ON CAST(ckt.KitchenTypeCode AS VARCHAR(50)) = CAST(pm.KitchenTypeValue AS VARCHAR(50)) AND pm.rn = 1
-      LEFT JOIN TableMaster tm ON (
+      LEFT JOIN TableMaster tm WITH (NOLOCK) ON (
         RTRIM(LTRIM(h.Tableno)) = RTRIM(LTRIM(tm.TableNumber))
         OR (TRY_CAST(h.Tableno AS UNIQUEIDENTIFIER) IS NOT NULL AND tm.TableId = TRY_CAST(h.Tableno AS UNIQUEIDENTIFIER))
         OR (TRY_CAST(h.Tableno AS INT) IS NOT NULL AND TRY_CAST(tm.TableNumber AS INT) = TRY_CAST(h.Tableno AS INT))
@@ -3423,6 +3423,7 @@ router.get("/active-sessions", async (req, res) => {
   try {
     const pool = await poolPromise;
     const result = await pool.request().query(`
+      SET DEADLOCK_PRIORITY LOW;
       SELECT 
         d.OrderDetailId as lineItemId, d.DishId as id, d.Quantity as qty, d.StatusCode, 
         d.PricePerUnit as price,
@@ -3446,17 +3447,17 @@ router.get("/active-sessions", async (req, res) => {
         ISNULL(h.IsTentNumber, 0) as IsTentNumber,
         tm.PAYMENT_STATUS, tm.Status,
         h.CustomerId, ISNULL(NULLIF(tm.CustomerName, 'Guest'), h.CustomerName) as CustomerName, h.MobileNo
-      FROM RestaurantOrderDetailCur d 
-      JOIN RestaurantOrderCur h ON d.OrderId = h.OrderId 
-      LEFT JOIN DishMaster dish ON d.DishId = dish.DishId
-      LEFT JOIN DishGroupMaster dgm ON dish.DishGroupId = dgm.DishGroupId
-      LEFT JOIN CategoryMaster cat ON dgm.CategoryId = cat.CategoryId
-      LEFT JOIN CategoryKitchenType ckt ON dgm.CategoryId = ckt.CategoryId
+      FROM RestaurantOrderDetailCur d WITH (NOLOCK)
+      JOIN RestaurantOrderCur h WITH (NOLOCK) ON d.OrderId = h.OrderId 
+      LEFT JOIN DishMaster dish WITH (NOLOCK) ON d.DishId = dish.DishId
+      LEFT JOIN DishGroupMaster dgm WITH (NOLOCK) ON dish.DishGroupId = dgm.DishGroupId
+      LEFT JOIN CategoryMaster cat WITH (NOLOCK) ON dgm.CategoryId = cat.CategoryId
+      LEFT JOIN CategoryKitchenType ckt WITH (NOLOCK) ON dgm.CategoryId = ckt.CategoryId
       LEFT JOIN (
         SELECT *, ROW_NUMBER() OVER(PARTITION BY KitchenTypeValue ORDER BY PrinterId) as rn
         FROM PrintMaster WHERE IsActive = 1 AND IsEnabled = 1 AND PrinterType = 2
       ) pm ON CAST(ckt.KitchenTypeCode AS VARCHAR(50)) = CAST(pm.KitchenTypeValue AS VARCHAR(50)) AND pm.rn = 1
-      LEFT JOIN TableMaster tm ON (
+      LEFT JOIN TableMaster tm WITH (NOLOCK) ON (
         RTRIM(LTRIM(h.Tableno)) = RTRIM(LTRIM(tm.TableNumber))
         OR (TRY_CAST(h.Tableno AS UNIQUEIDENTIFIER) IS NOT NULL AND tm.TableId = TRY_CAST(h.Tableno AS UNIQUEIDENTIFIER))
         OR (TRY_CAST(h.Tableno AS INT) IS NOT NULL AND TRY_CAST(tm.TableNumber AS INT) = TRY_CAST(h.Tableno AS INT))

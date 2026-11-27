@@ -71,6 +71,8 @@ router.get("/all", async (req, res) => {
     // NOTE: Protect active dining tables and active Takeaway QR sessions
     try {
       const reconcileResult = await pool.request().query(`
+        SET DEADLOCK_PRIORITY LOW;
+
         -- 🛡️ AUTO-LINK: If TableMaster has CurrentOrderId IS NULL or TotalAmount = 0 or Status = 0, but RestaurantOrderCur has an active unclosed order for this table, link it immediately!
         UPDATE tm
         SET tm.CurrentOrderId = roc.OrderNumber,
@@ -80,12 +82,12 @@ router.get("/all", async (req, res) => {
             tm.StartTime = ISNULL(tm.StartTime, roc.OrderDateTime),
             tm.ModifiedOn = GETDATE()
         FROM TableMaster tm
-        INNER JOIN RestaurantOrderCur roc 
+        INNER JOIN RestaurantOrderCur roc WITH (NOLOCK)
           ON (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)))
         WHERE CAST(tm.DiningSection AS VARCHAR(10)) IN ('1', '2', '3')
           AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
           AND roc.StatusCode NOT IN (0, 4)
-          AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
+          AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WITH (NOLOCK) WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
           AND (tm.CurrentOrderId IS NULL OR tm.TotalAmount = 0 OR tm.Status = 0);
 
         DECLARE @cleared TABLE (TableId UNIQUEIDENTIFIER, TableNumber NVARCHAR(50), DiningSection INT);
@@ -97,21 +99,21 @@ router.get("/all", async (req, res) => {
         WHERE (tm.Status IN (1, 2, 3, 4) OR tm.CurrentOrderId IS NOT NULL)
           -- 🛡️ Immediately clear tables whose order is already settled or no longer active; otherwise wait 30 mins
           AND (
-            (EXISTS (SELECT 1 FROM SettlementHeader sh WHERE sh.BillNo = tm.CurrentOrderId) AND CAST(tm.DiningSection AS VARCHAR(10)) = '4')
+            (EXISTS (SELECT 1 FROM SettlementHeader sh WITH (NOLOCK) WHERE sh.BillNo = tm.CurrentOrderId) AND CAST(tm.DiningSection AS VARCHAR(10)) = '4')
             OR (
               -- 🛡️ Clear abandoned Kiosk tables: entry_status = 'K', TotalAmount = 0 or NULL, inactive for >= 2 minutes, and no actual order items
               tm.entry_status = 'K'
               AND (tm.TotalAmount = 0 OR tm.TotalAmount IS NULL)
               AND DATEDIFF(MINUTE, ISNULL(tm.ModifiedOn, ISNULL(tm.StartTime, GETDATE())), GETDATE()) >= 2
               AND NOT EXISTS (
-                SELECT 1 FROM RestaurantOrderDetailCur rodc
-                INNER JOIN RestaurantOrderCur roc ON rodc.OrderId = roc.OrderId
+                SELECT 1 FROM RestaurantOrderDetailCur rodc WITH (NOLOCK)
+                INNER JOIN RestaurantOrderCur roc WITH (NOLOCK) ON rodc.OrderId = roc.OrderId
                 WHERE (roc.OrderNumber = tm.CurrentOrderId OR RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)))
                   AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
                   AND roc.StatusCode NOT IN (0, 4)
               )
               AND NOT EXISTS (
-                SELECT 1 FROM CartItems ci 
+                SELECT 1 FROM CartItems ci WITH (NOLOCK)
                 WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) 
                    OR RTRIM(LTRIM(ci.CartId)) = RTRIM(LTRIM(tm.TableNumber)))
                   AND ISNULL(ci.IsVoided, 0) = 0
@@ -122,15 +124,15 @@ router.get("/all", async (req, res) => {
               tm.CurrentOrderId IS NOT NULL
               AND (
                 EXISTS (
-                  SELECT 1 FROM RestaurantOrderCur roc
+                  SELECT 1 FROM RestaurantOrderCur roc WITH (NOLOCK)
                   WHERE roc.OrderNumber = tm.CurrentOrderId
                     AND (roc.isOrderClosed = 1 OR roc.StatusCode IN (0, 4))
                 )
                 OR (
                   DATEDIFF(SECOND, ISNULL(tm.ModifiedOn, ISNULL(tm.StartTime, GETDATE())), GETDATE()) >= 15
                   AND NOT EXISTS (
-                    SELECT 1 FROM RestaurantOrderDetailCur rodc
-                    INNER JOIN RestaurantOrderCur roc ON rodc.OrderId = roc.OrderId
+                    SELECT 1 FROM RestaurantOrderDetailCur rodc WITH (NOLOCK)
+                    INNER JOIN RestaurantOrderCur roc WITH (NOLOCK) ON rodc.OrderId = roc.OrderId
                     WHERE roc.OrderNumber = tm.CurrentOrderId AND rodc.StatusCode <> 0
                   )
                 )
@@ -140,12 +142,12 @@ router.get("/all", async (req, res) => {
               -- Only check if CurrentOrderId is NOT NULL, AND give a 15-minute grace period for newly occupied tables (e.g. Kiosk session in progress)
               tm.CurrentOrderId IS NOT NULL
               AND DATEDIFF(MINUTE, ISNULL(tm.StartTime, tm.ModifiedOn), GETDATE()) >= 15
-              AND NOT EXISTS (SELECT 1 FROM RestaurantOrderCur roc WHERE roc.OrderNumber = tm.CurrentOrderId)
+              AND NOT EXISTS (SELECT 1 FROM RestaurantOrderCur roc WITH (NOLOCK) WHERE roc.OrderNumber = tm.CurrentOrderId)
             )
             OR (
               DATEDIFF(MINUTE, ISNULL(tm.ModifiedOn, ISNULL(tm.StartTime, GETDATE())), GETDATE()) >= 30
               AND NOT EXISTS (
-                SELECT 1 FROM RestaurantOrderCur roc 
+                SELECT 1 FROM RestaurantOrderCur roc WITH (NOLOCK)
                 WHERE (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)) OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
                   AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
                   AND roc.StatusCode NOT IN (0, 4)
@@ -163,16 +165,16 @@ router.get("/all", async (req, res) => {
           AND NOT (
             CAST(tm.DiningSection AS VARCHAR(10)) IN ('1', '2', '3')
             AND EXISTS (
-              SELECT 1 FROM RestaurantOrderCur roc
+              SELECT 1 FROM RestaurantOrderCur roc WITH (NOLOCK)
               WHERE (roc.OrderNumber = tm.CurrentOrderId OR RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)))
                 AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
                 AND roc.StatusCode NOT IN (0, 4)
-                AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
+                AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WITH (NOLOCK) WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
             )
           )
           -- 🛡️ Must NOT have any active recent CartItems (ignore legacy/stale CartItems > 12h old)
           AND NOT EXISTS (
-            SELECT 1 FROM CartItems ci 
+            SELECT 1 FROM CartItems ci WITH (NOLOCK)
             WHERE (ci.CartId = CAST(tm.TableId AS NVARCHAR(128)) 
                OR RTRIM(LTRIM(ci.CartId)) = RTRIM(LTRIM(tm.TableNumber)))
               AND ISNULL(ci.IsVoided, 0) = 0
@@ -180,11 +182,11 @@ router.get("/all", async (req, res) => {
           )
           -- 🛡️ Must NOT have any active unclosed orders with items in RestaurantOrderCur (Dine-In or Kiosk)
           AND NOT EXISTS (
-            SELECT 1 FROM RestaurantOrderCur roc 
+            SELECT 1 FROM RestaurantOrderCur roc WITH (NOLOCK)
             WHERE (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)) OR TRY_CAST(roc.OrderId AS NVARCHAR(100)) = TRY_CAST(tm.CurrentOrderId AS NVARCHAR(100)))
               AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
               AND roc.StatusCode NOT IN (0, 4)
-              AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
+              AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WITH (NOLOCK) WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
           )
           -- 🛡️ Must be verified closed
           AND (
@@ -201,7 +203,7 @@ router.get("/all", async (req, res) => {
         INNER JOIN @cleared c ON RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(c.TableNumber))
         WHERE (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
           AND NOT EXISTS (
-            SELECT 1 FROM RestaurantOrderDetailCur rodc
+            SELECT 1 FROM RestaurantOrderDetailCur rodc WITH (NOLOCK)
             WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0
           );
 
