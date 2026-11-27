@@ -1,0 +1,103 @@
+{
+  "2026-11-23": {
+    "totalBills": 315,
+    "incidentCount": 2,
+    "ghostCount": 2,
+    "totalGhostAmount": 3,
+    "ghostBills": [
+      {
+        "incidentNumber": 1,
+        "validBillNo": "20261123-0114",
+        "validTime": "2026-11-23 12:45:18.173",
+        "ghostBillNo": "20261123-0115",
+        "settlementId": "4772B4F3-BBE2-49F2-819D-0E322FEA1496",
+        "tableNo": "1",
+        "sysAmount": 1,
+        "settlementTime": "2026-11-23 12:45:29.250",
+        "timeDiffMs": 11077,
+        "payRemark": "CASH                                              ",
+        "totalOrderCount": 2,
+        "totalItemCount": 1,
+        "isCancelled": false,
+        "isGhost": false
+      },
+      {
+        "incidentNumber": 2,
+        "validBillNo": "20261123-0175",
+        "validTime": "2026-11-23 15:08:34.463",
+        "ghostBillNo": "20261123-0176",
+        "settlementId": "F3882F28-53D0-43DA-BB19-C653DF640BFE",
+        "tableNo": "2",
+        "sysAmount": 2,
+        "settlementTime": "2026-11-23 15:08:48.393",
+        "timeDiffMs": 13930,
+        "payRemark": "CASH                                              ",
+        "totalOrderCount": 2,
+        "totalItemCount": 1,
+        "isCancelled": false,
+        "isGhost": false
+      }
+    ]
+  },
+  "2026-11-24": {
+    "totalBills": 309,
+    "incidentCount": 2,
+    "ghostCount": 2,
+    "totalGhostAmount": 361.14,
+    "ghostBills": [
+      {
+        "incidentNumber": 1,
+        "validBillNo": "20261124-0159",
+        "validTime": "2026-11-24 15:10:21.077",
+        "ghostBillNo": "20261124-0160",
+        "settlementId": "A4D6DB47-325F-466E-B0C8-727A2588F800",
+        "tableNo": "1",
+        "sysAmount": 1,
+        "settlementTime": "2026-11-24 15:10:36.007",
+        "timeDiffMs": 14930,
+        "payRemark": "Yeahpay Card                                      ",
+        "totalOrderCount": 2,
+        "totalItemCount": 1,
+        "isCancelled": false,
+        "isGhost": false
+      },
+      {
+        "incidentNumber": 2,
+        "validBillNo": "20261124-0322",
+        "validTime": "2026-11-24 22:34:45.560",
+        "ghostBillNo": "20261124-0325",
+        "settlementId": "2E287F70-6162-44BE-9D96-DEB71BFB984B",
+        "tableNo": "6",
+        "sysAmount": 360.14,
+        "settlementTime": "2026-11-24 22:34:45.893",
+        "timeDiffMs": 333,
+        "payRemark": "Yeahpay Card                                      ",
+        "totalOrderCount": 0,
+        "totalItemCount": 0,
+        "isCancelled": false,
+        "isGhost": true
+      }
+    ]
+  },
+  "2026-11-25": {
+    "totalBills": 312,
+    "incidentCount": 0,
+    "ghostCount": 0,
+    "totalGhostAmount": 0,
+    "ghostBills": []
+  },
+  "2026-11-26": {
+    "totalBills": 303,
+    "incidentCount": 0,
+    "ghostCount": 0,
+    "totalGhostAmount": 0,
+    "ghostBills": []
+  },
+  "2026-11-27": {
+    "totalBills": 228,
+    "incidentCount": 0,
+    "ghostCount": 0,
+    "totalGhostAmount": 0,
+    "ghostBills": []
+  }
+}

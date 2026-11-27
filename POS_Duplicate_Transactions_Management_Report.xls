@@ -1,0 +1,2684 @@
+
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style>
+  body { font-family: Calibri, Arial, sans-serif; }
+  .header-title { font-size: 16pt; font-weight: bold; color: #1F4E79; }
+  .header-sub { font-size: 11pt; color: #595959; margin-bottom: 12px; }
+  th { background-color: #1F4E79; color: #FFFFFF; font-weight: bold; text-align: center; border: 1px solid #B0C4DE; padding: 10px 8px; font-size: 11pt; }
+  td { border: 1px solid #D9D9D9; padding: 7px 8px; font-size: 10pt; }
+  .center { text-align: center; }
+  .money { text-align: right; font-weight: bold; color: #000000; }
+  .real-bill { background-color: #E2EFDA; color: #375623; font-weight: bold; text-align: center; }
+  .ghost-bill { background-color: #FCE4D6; color: #C65911; font-weight: bold; text-align: center; }
+  .tag-clean { color: #276A3C; font-weight: bold; }
+  .tag-active { color: #8C5B00; font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="header-title">CONE STONE RESTAURANT - POS DUPLICATE TRANSACTIONS AUDIT</div>
+<div class="header-sub">Management Report | Generated on 27-Nov-2026 | Covers Full Year 2026 (September - November)</div>
+<table border="1" cellpadding="6" cellspacing="0">
+  <thead>
+    <tr>
+      <th>Month</th>
+      <th>Day of Week</th>
+      <th>Date</th>
+      <th>Time</th>
+      <th>Table</th>
+      <th>Original Bill (REAL - VALID)</th>
+      <th>Duplicate Bill (FAKE - GHOST)</th>
+      <th>Amount ($)</th>
+      <th>Payment Mode</th>
+      <th>Time Gap (Lag)</th>
+      <th>Kitchen Verification</th>
+      <th>Current Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">05:11:55 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0349</td>
+      <td class="ghost-bill">20261127-0352</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+7.9 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">05:11:50 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0349</td>
+      <td class="ghost-bill">20261127-0351</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+2.8 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">05:11:48 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0349</td>
+      <td class="ghost-bill">20261127-0350</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+434ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">04:43:06 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0327</td>
+      <td class="ghost-bill">20261127-0328</td>
+      <td class="money">$3.30</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.5 seconds (+457ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">04:39:44 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0322</td>
+      <td class="ghost-bill">20261127-0323</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+2.8 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">04:31:53 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0315</td>
+      <td class="ghost-bill">20261127-0316</td>
+      <td class="money">$4.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+417ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">04:14:11 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0296</td>
+      <td class="ghost-bill">20261127-0297</td>
+      <td class="money">$3.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.5 seconds (+500ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">04:12:01 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0293</td>
+      <td class="ghost-bill">20261127-0294</td>
+      <td class="money">$7.60</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.5 seconds (+544ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">04:02:16 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0280</td>
+      <td class="ghost-bill">20261127-0281</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+427ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">03:58:21 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0275</td>
+      <td class="ghost-bill">20261127-0276</td>
+      <td class="money">$3.50</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.4 seconds (+423ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">03:56:10 PM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0272</td>
+      <td class="ghost-bill">20261127-0274</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+823ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">03:56:09 PM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0272</td>
+      <td class="ghost-bill">20261127-0273</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+410ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">03:48:18 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0266</td>
+      <td class="ghost-bill">20261127-0267</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.5 seconds (+460ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:34:08 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0231</td>
+      <td class="ghost-bill">20261127-0233</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.0 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:34:07 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0231</td>
+      <td class="ghost-bill">20261127-0232</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.6 seconds (+580ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:33:39 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0229</td>
+      <td class="ghost-bill">20261127-0230</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+420ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:32:56 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0227</td>
+      <td class="ghost-bill">20261127-0228</td>
+      <td class="money">$3.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+426ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:32:02 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0225</td>
+      <td class="ghost-bill">20261127-0226</td>
+      <td class="money">$10.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+11.6 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:17:58 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0222</td>
+      <td class="ghost-bill">20261127-0223</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+396ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:11:44 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0216</td>
+      <td class="ghost-bill">20261127-0221</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+14.7 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:11:43 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0216</td>
+      <td class="ghost-bill">20261127-0220</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+13.8 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:11:39 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0216</td>
+      <td class="ghost-bill">20261127-0219</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+10.0 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:11:34 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0216</td>
+      <td class="ghost-bill">20261127-0218</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+5.0 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:11:30 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0216</td>
+      <td class="ghost-bill">20261127-0217</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.6 seconds (+566ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:02:23 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0198</td>
+      <td class="ghost-bill">20261127-0210</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+1.7 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:02:22 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0198</td>
+      <td class="ghost-bill">20261127-0209</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:02:22 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0198</td>
+      <td class="ghost-bill">20261127-0208</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.8 seconds (+807ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:02:21 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0198</td>
+      <td class="ghost-bill">20261127-0207</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.4 seconds (+387ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:01:15 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0204</td>
+      <td class="ghost-bill">20261127-0206</td>
+      <td class="money">$6.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+7.5 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">02:01:13 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0204</td>
+      <td class="ghost-bill">20261127-0205</td>
+      <td class="money">$6.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+5.7 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:51:55 PM</td>
+      <td class="center"><b>Table 5</b></td>
+      <td class="real-bill">20261127-0191</td>
+      <td class="ghost-bill">20261127-0200</td>
+      <td class="money">$8.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+10.9 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:44:35 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0161</td>
+      <td class="ghost-bill">20261127-0195</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.5 seconds (+503ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:43:13 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0193</td>
+      <td class="ghost-bill">20261127-0194</td>
+      <td class="money">$3.90</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+1.6 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:35:43 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0181</td>
+      <td class="ghost-bill">20261127-0183</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+810ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:35:42 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0181</td>
+      <td class="ghost-bill">20261127-0182</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+410ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:35:03 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0175</td>
+      <td class="ghost-bill">20261127-0180</td>
+      <td class="money">$12.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+7.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:35:01 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0175</td>
+      <td class="ghost-bill">20261127-0179</td>
+      <td class="money">$12.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+5.6 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:35:00 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0175</td>
+      <td class="ghost-bill">20261127-0178</td>
+      <td class="money">$12.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+4.5 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:34:59 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0175</td>
+      <td class="ghost-bill">20261127-0177</td>
+      <td class="money">$12.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+3.9 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:34:59 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0175</td>
+      <td class="ghost-bill">20261127-0176</td>
+      <td class="money">$12.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+3.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:29:01 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0165</td>
+      <td class="ghost-bill">20261127-0174</td>
+      <td class="money">$32.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+5.2 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:27:12 PM</td>
+      <td class="center"><b>Table 5</b></td>
+      <td class="real-bill">20261127-0169</td>
+      <td class="ghost-bill">20261127-0170</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+1.6 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:26:33 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0164</td>
+      <td class="ghost-bill">20261127-0167</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.8 seconds (+814ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:26:33 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0164</td>
+      <td class="ghost-bill">20261127-0166</td>
+      <td class="money">$9.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.4 seconds (+404ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">01:06:28 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0158</td>
+      <td class="ghost-bill">20261127-0159</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.4 seconds (+447ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:59:31 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0154</td>
+      <td class="ghost-bill">20261127-0155</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.5 seconds (+537ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:39:34 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0150</td>
+      <td class="ghost-bill">20261127-0151</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:19:19 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0143</td>
+      <td class="ghost-bill">20261127-0144</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+7.7 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:10:46 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0133</td>
+      <td class="ghost-bill">20261127-0142</td>
+      <td class="money">$11.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+4.5 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:10:43 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0133</td>
+      <td class="ghost-bill">20261127-0141</td>
+      <td class="money">$11.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+1.4 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:10:43 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0133</td>
+      <td class="ghost-bill">20261127-0140</td>
+      <td class="money">$11.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.10 seconds (+954ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:10:42 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0133</td>
+      <td class="ghost-bill">20261127-0139</td>
+      <td class="money">$11.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.5 seconds (+504ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:02:24 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0134</td>
+      <td class="ghost-bill">20261127-0137</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:02:23 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0134</td>
+      <td class="ghost-bill">20261127-0136</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+843ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">12:02:23 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0134</td>
+      <td class="ghost-bill">20261127-0135</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+420ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:54:05 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0124</td>
+      <td class="ghost-bill">20261127-0132</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+840ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:54:05 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0124</td>
+      <td class="ghost-bill">20261127-0131</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+437ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:49:17 AM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0129</td>
+      <td class="ghost-bill">20261127-0130</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+7.1 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:25:09 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0120</td>
+      <td class="ghost-bill">20261127-0123</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:25:09 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0120</td>
+      <td class="ghost-bill">20261127-0122</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.9 seconds (+904ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:25:08 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0120</td>
+      <td class="ghost-bill">20261127-0121</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.5 seconds (+490ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:22:04 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0114</td>
+      <td class="ghost-bill">20261127-0118</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.6 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:22:03 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0114</td>
+      <td class="ghost-bill">20261127-0117</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.2 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:22:03 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0114</td>
+      <td class="ghost-bill">20261127-0116</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+820ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:22:02 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0114</td>
+      <td class="ghost-bill">20261127-0115</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+430ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:21:15 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0110</td>
+      <td class="ghost-bill">20261127-0112</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+827ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">11:21:15 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0110</td>
+      <td class="ghost-bill">20261127-0111</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+407ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:43:44 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0093</td>
+      <td class="ghost-bill">20261127-0099</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.1 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:43:43 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0093</td>
+      <td class="ghost-bill">20261127-0098</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.6 seconds (+574ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:41:39 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0095</td>
+      <td class="ghost-bill">20261127-0096</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+436ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:30:44 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0084</td>
+      <td class="ghost-bill">20261127-0085</td>
+      <td class="money">$3.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+433ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:12:53 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0058</td>
+      <td class="ghost-bill">20261127-0073</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+437ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:03:05 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0063</td>
+      <td class="ghost-bill">20261127-0065</td>
+      <td class="money">$3.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.8 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:03:05 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0063</td>
+      <td class="ghost-bill">20261127-0064</td>
+      <td class="money">$3.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.4 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:02:39 AM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0059</td>
+      <td class="ghost-bill">20261127-0062</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:02:39 AM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0059</td>
+      <td class="ghost-bill">20261127-0061</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+827ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">10:02:38 AM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0059</td>
+      <td class="ghost-bill">20261127-0060</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+393ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:59:03 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0055</td>
+      <td class="ghost-bill">20261127-0057</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.9 seconds (+866ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:59:03 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0055</td>
+      <td class="ghost-bill">20261127-0056</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+430ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:57:26 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0053</td>
+      <td class="ghost-bill">20261127-0054</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.5 seconds (+460ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:52:17 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0047</td>
+      <td class="ghost-bill">20261127-0049</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+3.2 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:52:17 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0047</td>
+      <td class="ghost-bill">20261127-0048</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+2.8 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:43:57 AM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0039</td>
+      <td class="ghost-bill">20261127-0045</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+14.7 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:43:56 AM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0039</td>
+      <td class="ghost-bill">20261127-0044</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+13.4 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:43:54 AM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0039</td>
+      <td class="ghost-bill">20261127-0043</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+10.9 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:43:49 AM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0039</td>
+      <td class="ghost-bill">20261127-0042</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+5.9 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:43:44 AM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0039</td>
+      <td class="ghost-bill">20261127-0041</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.9 seconds (+890ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:43:43 AM</td>
+      <td class="center"><b>Table 14</b></td>
+      <td class="real-bill">20261127-0039</td>
+      <td class="ghost-bill">20261127-0040</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+424ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:38:40 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0033</td>
+      <td class="ghost-bill">20261127-0037</td>
+      <td class="money">$1.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.6 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:38:40 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0033</td>
+      <td class="ghost-bill">20261127-0036</td>
+      <td class="money">$1.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:38:39 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0033</td>
+      <td class="ghost-bill">20261127-0035</td>
+      <td class="money">$1.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.8 seconds (+803ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:38:39 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0033</td>
+      <td class="ghost-bill">20261127-0034</td>
+      <td class="money">$1.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+377ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:36:14 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0028</td>
+      <td class="ghost-bill">20261127-0031</td>
+      <td class="money">$5.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:36:14 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0028</td>
+      <td class="ghost-bill">20261127-0030</td>
+      <td class="money">$5.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.9 seconds (+876ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:36:13 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0028</td>
+      <td class="ghost-bill">20261127-0029</td>
+      <td class="money">$5.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+436ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:23:10 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0024</td>
+      <td class="ghost-bill">20261127-0025</td>
+      <td class="money">$3.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+420ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:22:21 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0021</td>
+      <td class="ghost-bill">20261127-0022</td>
+      <td class="money">$3.60</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.6 seconds (+586ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">09:20:40 AM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261127-0010</td>
+      <td class="ghost-bill">20261127-0020</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+413ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:43:24 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0011</td>
+      <td class="ghost-bill">20261127-0015</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.3 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:43:24 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0011</td>
+      <td class="ghost-bill">20261127-0014</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.9 seconds (+890ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:43:23 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261127-0011</td>
+      <td class="ghost-bill">20261127-0013</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.5 seconds (+450ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:40:30 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0006</td>
+      <td class="ghost-bill">20261127-0009</td>
+      <td class="money">$5.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+8.5 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:40:25 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0006</td>
+      <td class="ghost-bill">20261127-0008</td>
+      <td class="money">$5.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+3.5 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:40:22 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261127-0006</td>
+      <td class="ghost-bill">20261127-0007</td>
+      <td class="money">$5.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.4 seconds (+430ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:32:21 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0003</td>
+      <td class="ghost-bill">20261127-0005</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+2.0 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-27</td>
+      <td class="center">08:32:21 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261127-0003</td>
+      <td class="ghost-bill">20261127-0004</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+1.5 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-26</td>
+      <td class="center">09:09:41 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261126-0326</td>
+      <td class="ghost-bill">20261126-0327</td>
+      <td class="money">$4.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.9 seconds (+880ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-26</td>
+      <td class="center">08:38:08 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261126-0319</td>
+      <td class="ghost-bill">20261126-0325</td>
+      <td class="money">$41.31</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.6 seconds (+563ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-26</td>
+      <td class="center">04:25:20 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261126-0242</td>
+      <td class="ghost-bill">20261126-0243</td>
+      <td class="money">$6.60</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+250ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-clean">Cleaned from DB (Original Bill Safe)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-11-24</td>
+      <td class="center">10:34:45 PM</td>
+      <td class="center"><b>Table 6</b></td>
+      <td class="real-bill">20261124-0322</td>
+      <td class="ghost-bill">20261124-0325</td>
+      <td class="money">$360.14</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.3 seconds (+333ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Active (Cashier cancelled 0322)</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-20</td>
+      <td class="center">10:34:25 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261120-0040</td>
+      <td class="ghost-bill">20261120-0041</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+283ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-11-18</td>
+      <td class="center">03:54:35 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261118-0192</td>
+      <td class="ghost-bill">20261118-0193</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+250ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-11-18</td>
+      <td class="center">03:40:09 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261118-0171</td>
+      <td class="ghost-bill">20261118-0172</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+247ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Monday</td>
+      <td class="center">2026-11-16</td>
+      <td class="center">11:16:03 PM</td>
+      <td class="center"><b>Table 7</b></td>
+      <td class="real-bill">20261116-0297</td>
+      <td class="ghost-bill">20261116-0304</td>
+      <td class="money">$371.60</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.3 seconds (+317ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Monday</td>
+      <td class="center">2026-11-16</td>
+      <td class="center">04:11:18 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261116-0218</td>
+      <td class="ghost-bill">20261116-0219</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+230ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-11-13</td>
+      <td class="center">01:38:05 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261113-0128</td>
+      <td class="ghost-bill">20261113-0129</td>
+      <td class="money">$12.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.6 seconds (+580ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-12</td>
+      <td class="center">04:44:44 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261112-0248</td>
+      <td class="ghost-bill">20261112-0249</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+236ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-11-11</td>
+      <td class="center">04:30:25 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261111-0246</td>
+      <td class="ghost-bill">20261111-0247</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+210ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-11-10</td>
+      <td class="center">03:16:10 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261110-0137</td>
+      <td class="ghost-bill">20261110-0138</td>
+      <td class="money">$4.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+217ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-05</td>
+      <td class="center">05:11:23 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261105-0276</td>
+      <td class="ghost-bill">20261105-0277</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+213ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-05</td>
+      <td class="center">04:46:06 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261105-0245</td>
+      <td class="ghost-bill">20261105-0246</td>
+      <td class="money">$5.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+237ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-05</td>
+      <td class="center">03:32:19 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261105-0152</td>
+      <td class="ghost-bill">20261105-0153</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.7 seconds (+666ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-05</td>
+      <td class="center">11:26:39 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261105-0075</td>
+      <td class="ghost-bill">20261105-0076</td>
+      <td class="money">$1.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+3.7 seconds</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-11-05</td>
+      <td class="center">10:27:49 AM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261105-0039</td>
+      <td class="ghost-bill">20261105-0040</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.5 seconds (+477ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>November 2026</b></td>
+      <td class="center">Sunday</td>
+      <td class="center">2026-11-01</td>
+      <td class="center">04:15:42 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20261101-0007</td>
+      <td class="ghost-bill">20261101-0008</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+214ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-10-29</td>
+      <td class="center">08:54:11 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261029-0312</td>
+      <td class="ghost-bill">20261029-0313</td>
+      <td class="money">$25.30</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+233ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-10-27</td>
+      <td class="center">09:57:09 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261027-0025</td>
+      <td class="ghost-bill">20261027-0026</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+226ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-10-23</td>
+      <td class="center">04:17:45 PM</td>
+      <td class="center"><b>Table 11</b></td>
+      <td class="real-bill">20261023-0192</td>
+      <td class="ghost-bill">20261023-0193</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+256ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-10-22</td>
+      <td class="center">03:43:53 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261022-0176</td>
+      <td class="ghost-bill">20261022-0177</td>
+      <td class="money">$5.30</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+213ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-10-22</td>
+      <td class="center">01:42:06 PM</td>
+      <td class="center"><b>Table 6</b></td>
+      <td class="real-bill">20261022-0125</td>
+      <td class="ghost-bill">20261022-0126</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+224ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-10-21</td>
+      <td class="center">04:34:41 PM</td>
+      <td class="center"><b>Table 16</b></td>
+      <td class="real-bill">20261021-0257</td>
+      <td class="ghost-bill">20261021-0258</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+213ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-10-20</td>
+      <td class="center">04:21:13 PM</td>
+      <td class="center"><b>Table 5</b></td>
+      <td class="real-bill">20261020-0209</td>
+      <td class="ghost-bill">20261020-0210</td>
+      <td class="money">$7.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+187ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Monday</td>
+      <td class="center">2026-10-19</td>
+      <td class="center">04:15:06 PM</td>
+      <td class="center"><b>Table 5</b></td>
+      <td class="real-bill">20261019-0222</td>
+      <td class="ghost-bill">20261019-0223</td>
+      <td class="money">$2.60</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+227ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Monday</td>
+      <td class="center">2026-10-19</td>
+      <td class="center">02:22:36 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261019-0147</td>
+      <td class="ghost-bill">20261019-0148</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+207ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-10-15</td>
+      <td class="center">10:26:19 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261015-0038</td>
+      <td class="ghost-bill">20261015-0039</td>
+      <td class="money">$1.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+237ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-10-14</td>
+      <td class="center">07:58:40 PM</td>
+      <td class="center"><b>Table 5</b></td>
+      <td class="real-bill">20261014-0322</td>
+      <td class="ghost-bill">20261014-0324</td>
+      <td class="money">$12.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+230ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-10-14</td>
+      <td class="center">09:18:03 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261014-0015</td>
+      <td class="ghost-bill">20261014-0016</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+200ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-10-09</td>
+      <td class="center">01:30:36 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261009-0109</td>
+      <td class="ghost-bill">20261009-0114</td>
+      <td class="money">$26.40</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.3 seconds (+250ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-10-08</td>
+      <td class="center">03:52:31 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261008-0192</td>
+      <td class="ghost-bill">20261008-0193</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+303ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-10-07</td>
+      <td class="center">05:30:44 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261007-0316</td>
+      <td class="ghost-bill">20261007-0317</td>
+      <td class="money">$5.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+186ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Monday</td>
+      <td class="center">2026-10-05</td>
+      <td class="center">02:08:28 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261005-0149</td>
+      <td class="ghost-bill">20261005-0150</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.9 seconds (+947ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-10-02</td>
+      <td class="center">06:20:31 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261002-0263</td>
+      <td class="ghost-bill">20261002-0264</td>
+      <td class="money">$5.80</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+163ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-10-02</td>
+      <td class="center">04:38:42 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261002-0220</td>
+      <td class="ghost-bill">20261002-0221</td>
+      <td class="money">$3.90</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+183ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-10-02</td>
+      <td class="center">04:30:32 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20261002-0204</td>
+      <td class="ghost-bill">20261002-0205</td>
+      <td class="money">$2.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+167ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-10-02</td>
+      <td class="center">11:27:11 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20261002-0071</td>
+      <td class="ghost-bill">20261002-0072</td>
+      <td class="money">$3.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+223ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>October 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-10-01</td>
+      <td class="center">04:20:40 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20261001-0229</td>
+      <td class="ghost-bill">20261001-0230</td>
+      <td class="money">$7.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+173ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-30</td>
+      <td class="center">03:17:55 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260930-0165</td>
+      <td class="ghost-bill">20260930-0166</td>
+      <td class="money">$1.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+177ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-30</td>
+      <td class="center">01:16:37 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260930-0114</td>
+      <td class="ghost-bill">20260930-0115</td>
+      <td class="money">$3.60</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+183ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Monday</td>
+      <td class="center">2026-09-28</td>
+      <td class="center">03:24:49 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260928-0139</td>
+      <td class="ghost-bill">20260928-0140</td>
+      <td class="money">$4.30</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.3 seconds (+254ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-09-25</td>
+      <td class="center">03:33:39 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20260925-0160</td>
+      <td class="ghost-bill">20260925-0161</td>
+      <td class="money">$3.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+260ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-24</td>
+      <td class="center">04:23:39 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20260924-0242</td>
+      <td class="ghost-bill">20260924-0243</td>
+      <td class="money">$2.60</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.6 seconds (+564ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-23</td>
+      <td class="center">04:44:26 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20260923-0305</td>
+      <td class="ghost-bill">20260923-0306</td>
+      <td class="money">$3.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+220ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-23</td>
+      <td class="center">04:40:37 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20260923-0295</td>
+      <td class="ghost-bill">20260923-0296</td>
+      <td class="money">$2.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+220ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-23</td>
+      <td class="center">04:35:06 PM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20260923-0287</td>
+      <td class="ghost-bill">20260923-0288</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+237ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-23</td>
+      <td class="center">04:32:01 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20260923-0283</td>
+      <td class="ghost-bill">20260923-0284</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+224ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-23</td>
+      <td class="center">03:44:37 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260923-0220</td>
+      <td class="ghost-bill">20260923-0221</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+200ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-23</td>
+      <td class="center">12:44:05 PM</td>
+      <td class="center"><b>Table 8</b></td>
+      <td class="real-bill">20260923-0132</td>
+      <td class="ghost-bill">20260923-0133</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+253ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-09-22</td>
+      <td class="center">04:29:08 PM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20260922-0281</td>
+      <td class="ghost-bill">20260922-0282</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+244ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-09-22</td>
+      <td class="center">04:27:51 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20260922-0277</td>
+      <td class="ghost-bill">20260922-0278</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+250ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-09-22</td>
+      <td class="center">01:16:41 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260922-0135</td>
+      <td class="ghost-bill">20260922-0136</td>
+      <td class="money">$4.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+230ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-09-18</td>
+      <td class="center">03:43:41 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260918-0182</td>
+      <td class="ghost-bill">20260918-0184</td>
+      <td class="money">$2.00</td>
+      <td class="center">CASH</td>
+      <td class="center">+0.2 seconds (+220ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Friday</td>
+      <td class="center">2026-09-18</td>
+      <td class="center">03:12:58 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260918-0154</td>
+      <td class="ghost-bill">20260918-0155</td>
+      <td class="money">$3.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+220ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-17</td>
+      <td class="center">06:35:11 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260917-0325</td>
+      <td class="ghost-bill">20260917-0326</td>
+      <td class="money">$15.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+233ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-17</td>
+      <td class="center">06:00:32 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20260917-0321</td>
+      <td class="ghost-bill">20260917-0322</td>
+      <td class="money">$3.50</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+223ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-17</td>
+      <td class="center">05:12:02 PM</td>
+      <td class="center"><b>Table 12</b></td>
+      <td class="real-bill">20260917-0297</td>
+      <td class="ghost-bill">20260917-0298</td>
+      <td class="money">$3.90</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+220ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-17</td>
+      <td class="center">04:57:04 PM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20260917-0282</td>
+      <td class="ghost-bill">20260917-0283</td>
+      <td class="money">$9.10</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+210ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-17</td>
+      <td class="center">04:30:13 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260917-0244</td>
+      <td class="ghost-bill">20260917-0245</td>
+      <td class="money">$2.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+220ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-17</td>
+      <td class="center">09:55:03 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260917-0030</td>
+      <td class="ghost-bill">20260917-0031</td>
+      <td class="money">$2.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+173ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-16</td>
+      <td class="center">06:00:10 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260916-0320</td>
+      <td class="ghost-bill">20260916-0321</td>
+      <td class="money">$1.00</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+210ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-16</td>
+      <td class="center">01:22:25 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260916-0135</td>
+      <td class="ghost-bill">20260916-0136</td>
+      <td class="money">$1.80</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+163ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-09-15</td>
+      <td class="center">11:21:20 AM</td>
+      <td class="center"><b>Table 3</b></td>
+      <td class="real-bill">20260915-0083</td>
+      <td class="ghost-bill">20260915-0084</td>
+      <td class="money">$3.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+236ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-09-15</td>
+      <td class="center">10:24:04 AM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260915-0045</td>
+      <td class="ghost-bill">20260915-0046</td>
+      <td class="money">$2.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.3 seconds (+280ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-10</td>
+      <td class="center">04:20:27 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260910-0253</td>
+      <td class="ghost-bill">20260910-0254</td>
+      <td class="money">$3.10</td>
+      <td class="center">Yeahpay Card</td>
+      <td class="center">+0.2 seconds (+193ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Thursday</td>
+      <td class="center">2026-09-10</td>
+      <td class="center">04:17:23 PM</td>
+      <td class="center"><b>Table 1</b></td>
+      <td class="real-bill">20260910-0247</td>
+      <td class="ghost-bill">20260910-0248</td>
+      <td class="money">$4.00</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+217ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Wednesday</td>
+      <td class="center">2026-09-09</td>
+      <td class="center">10:31:18 AM</td>
+      <td class="center"><b>Table 4</b></td>
+      <td class="real-bill">20260909-0057</td>
+      <td class="ghost-bill">20260909-0058</td>
+      <td class="money">$2.60</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+216ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+    <tr>
+      <td class="center"><b>September 2026</b></td>
+      <td class="center">Tuesday</td>
+      <td class="center">2026-09-08</td>
+      <td class="center">11:33:04 AM</td>
+      <td class="center"><b>Table 2</b></td>
+      <td class="real-bill">20260908-0084</td>
+      <td class="ghost-bill">20260908-0085</td>
+      <td class="money">$6.30</td>
+      <td class="center">Yeahpay Paynow</td>
+      <td class="center">+0.2 seconds (+193ms)</td>
+      <td>Fake Ghost Copy (0 Food Items in Kitchen)</td>
+      <td class="tag-active">Identified Duplicate</td>
+    </tr>
+    
+  </tbody>
+</table>
+</body>
+</html>
