@@ -282,23 +282,25 @@ async function getOrGenerateOrderId(req, tableId) {
       existingId.length > 5 &&
       paymentStatus !== 1
     ) {
-      // Check if this existing ID is already closed or settled in the database
+      // Check if this existing ID is already closed or settled in the database, OR has NO active items
       const closedCheck = await pool.request()
         .input("oid", sql.NVarChar(50), existingId)
         .query(`
           SELECT TOP 1 roc.isOrderClosed,
-            (SELECT COUNT(1) FROM SettlementHeader sh WHERE sh.BillNo = roc.OrderNumber) AS IsSettled
+            (SELECT COUNT(1) FROM SettlementHeader sh WHERE sh.BillNo = roc.OrderNumber) AS IsSettled,
+            (SELECT COUNT(1) FROM RestaurantOrderDetailCur d WHERE d.OrderId = roc.OrderId AND d.StatusCode <> 0) AS ActiveItemCount
           FROM RestaurantOrderCur roc 
           WHERE roc.OrderNumber = @oid OR (TRY_CAST(@oid AS UNIQUEIDENTIFIER) IS NOT NULL AND roc.OrderId = TRY_CAST(@oid AS UNIQUEIDENTIFIER))
         `);
 
       const isClosed = closedCheck.recordset[0]?.isOrderClosed === true;
       const isSettled = (closedCheck.recordset[0]?.IsSettled || 0) > 0;
-      if (!isClosed && !isSettled) {
+      const activeCount = closedCheck.recordset[0]?.ActiveItemCount || 0;
+      if (!isClosed && !isSettled && activeCount > 0) {
         console.log(`✅ [Cart] Reusing existing active OrderID: ${existingId}`);
         return existingId;
       }
-      console.log(`⚠️ [Cart] Stale/settled OrderID detected: ${existingId} (closed=${isClosed}, settled=${isSettled}). Checking RestaurantOrderCur for active order...`);
+      console.log(`⚠️ [Cart] Stale/settled/empty OrderID detected: ${existingId} (closed=${isClosed}, settled=${isSettled}, activeItems=${activeCount}). Checking RestaurantOrderCur for active order...`);
     }
 
     // 🚀 CRITICAL FIX: Before generating a brand new sequence number, check if there is
@@ -1172,13 +1174,23 @@ async function syncTableStatus(req, tableId) {
 
     DECLARE @ActualOrderId UNIQUEIDENTIFIER, @ActualOrderNo NVARCHAR(50), @count INT, @total DECIMAL(18,2);
 
-    -- 🚀 ROBUST LOOKUP: Prioritize the CurrentOrderId stored in TableMaster to avoid ghost orders
+    -- 🚀 ROBUST LOOKUP: Find active unclosed order for this table with active items
     SELECT TOP 1 @ActualOrderId = OrderId, @ActualOrderNo = OrderNumber
     FROM RestaurantOrderCur 
     WHERE ((OrderId = (SELECT TOP 1 OrderId FROM RestaurantOrderCur h2 WHERE h2.OrderNumber = @CurrentOrderId AND (h2.isOrderClosed = 0 OR h2.isOrderClosed IS NULL)))
        OR ((RTRIM(LTRIM(Tableno)) = RTRIM(LTRIM(@TableNo)) OR RTRIM(LTRIM(Tableno)) = RTRIM(LTRIM(@tid))) AND (isOrderClosed = 0 OR isOrderClosed IS NULL)))
        AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur d WHERE d.OrderId = RestaurantOrderCur.OrderId AND d.StatusCode <> 0)
     ORDER BY CASE WHEN OrderNumber = @CurrentOrderId THEN 0 ELSE 1 END, CreatedOn DESC;
+
+    -- If no unclosed order with active items was found, look up any unclosed order for this table to close it
+    IF @ActualOrderId IS NULL
+    BEGIN
+      SELECT TOP 1 @ActualOrderId = OrderId, @ActualOrderNo = OrderNumber
+      FROM RestaurantOrderCur
+      WHERE ((OrderId = (SELECT TOP 1 OrderId FROM RestaurantOrderCur h2 WHERE h2.OrderNumber = @CurrentOrderId AND (h2.isOrderClosed = 0 OR h2.isOrderClosed IS NULL)))
+         OR ((RTRIM(LTRIM(Tableno)) = RTRIM(LTRIM(@TableNo)) OR RTRIM(LTRIM(Tableno)) = RTRIM(LTRIM(@tid))) AND (isOrderClosed = 0 OR isOrderClosed IS NULL)))
+      ORDER BY CASE WHEN OrderNumber = @CurrentOrderId THEN 0 ELSE 1 END, CreatedOn DESC;
+    END
 
     DECLARE @TakeawayOverride INT = 0;
     DECLARE @SCOverride INT = 0;
@@ -2920,6 +2932,18 @@ router.post("/remove-item", async (req, res) => {
             SET StatusCode = 0, ModifiedBy = @userId, ModifiedOn = GETDATE(), 
                 Remarks = ISNULL(Remarks, '') + ' (VOID: ' + @reason + ')'
             WHERE OrderDetailId = @itemId;
+
+            -- Auto-close order header if this void left NO active items
+            DECLARE @ParentOrderId UNIQUEIDENTIFIER;
+            SELECT @ParentOrderId = OrderId FROM RestaurantOrderDetailCur WHERE OrderDetailId = @itemId;
+            IF @ParentOrderId IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM RestaurantOrderDetailCur WHERE OrderId = @ParentOrderId AND StatusCode <> 0
+            )
+            BEGIN
+              UPDATE RestaurantOrderCur 
+              SET isOrderClosed = 1, ModifiedOn = GETDATE()
+              WHERE OrderId = @ParentOrderId;
+            END
           END
         `);
       await transaction.commit();
@@ -3017,7 +3041,22 @@ router.post("/update-item-status", async (req, res) => {
         SET StatusCode = @code, 
             ComboDetailsJSON = CASE WHEN @comboJson IS NOT NULL THEN @comboJson ELSE ComboDetailsJSON END,
             ModifiedOn = GETDATE() 
-        WHERE OrderDetailId = @id
+        WHERE OrderDetailId = @id;
+
+        -- Auto-close order header if voided and no active items remain
+        IF @code = 0
+        BEGIN
+          DECLARE @ItemParentOrderId UNIQUEIDENTIFIER;
+          SELECT @ItemParentOrderId = OrderId FROM RestaurantOrderDetailCur WHERE OrderDetailId = @id;
+          IF @ItemParentOrderId IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM RestaurantOrderDetailCur WHERE OrderId = @ItemParentOrderId AND StatusCode <> 0
+          )
+          BEGIN
+            UPDATE RestaurantOrderCur 
+            SET isOrderClosed = 1, ModifiedOn = GETDATE()
+            WHERE OrderId = @ItemParentOrderId;
+          END
+        END
       `);
 
     if (status === "VOIDED" && resolvedTableId) {
