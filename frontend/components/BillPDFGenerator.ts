@@ -426,7 +426,15 @@ class BillPDFGenerator {
     const focAmt = focPayment
       ? Number(focPayment.amount ?? focPayment.Amount ?? 0)
       : 0;
-    const orderDiscount = finalDiscountInfo?.amount || 0;
+    let orderDiscount = finalDiscountInfo?.amount || 0;
+    if (
+      totalItemDiscount > 0 &&
+      Math.abs(orderDiscount - totalItemDiscount) < 0.01
+    ) {
+      orderDiscount = 0;
+    } else if (totalItemDiscount > 0 && orderDiscount > totalItemDiscount) {
+      orderDiscount = orderDiscount - totalItemDiscount;
+    }
     const normalDiscount = Math.max(0, orderDiscount - focAmt);
     const hasOrderDiscount = normalDiscount > 0;
     const hasAnyDiscount = totalItemDiscount > 0 || orderDiscount > 0;
@@ -624,28 +632,46 @@ class BillPDFGenerator {
             : "";
 
         let comboSels =
-          item.comboSelections ||
-          item.combos ||
-          item.selectedCombos;
-        if (!comboSels || (Array.isArray(comboSels) && comboSels.length === 0)) {
+          item.comboSelections || item.combos || item.selectedCombos;
+        if (
+          !comboSels ||
+          (Array.isArray(comboSels) && comboSels.length === 0)
+        ) {
           const raw = item.ComboDetailsJSON || item.comboDetailsJSON;
           if (raw) {
             try {
               const p = typeof raw === "string" ? JSON.parse(raw) : raw;
-              comboSels = Array.isArray(p) ? p : p.groups || p.items || p.selections || [];
+              comboSels = Array.isArray(p)
+                ? p
+                : p.groups || p.items || p.selections || [];
             } catch {
               comboSels = [];
             }
           }
         }
-        if (!Array.isArray(comboSels) && typeof comboSels === "object" && comboSels !== null) {
-          comboSels = (comboSels as any).groups || (comboSels as any).items || (comboSels as any).selections || [];
+        if (
+          !Array.isArray(comboSels) &&
+          typeof comboSels === "object" &&
+          comboSels !== null
+        ) {
+          comboSels =
+            (comboSels as any).groups ||
+            (comboSels as any).items ||
+            (comboSels as any).selections ||
+            [];
         }
-        if ((!comboSels || comboSels.length === 0) && (item.Description || item.description)) {
+        if (
+          (!comboSels || comboSels.length === 0) &&
+          (item.Description || item.description)
+        ) {
           const desc = item.Description || item.description || "";
           if (desc && !desc.toLowerCase().includes("combo promotion")) {
-            const parts = desc.split(/[\•\n]/).map((s: string) => s.trim().replace(/^[\-\*\•]\s*/, '')).filter(Boolean);
-            if (parts.length > 0) comboSels = [{ items: parts.map((p: string) => ({ name: p })) }];
+            const parts = desc
+              .split(/[\•\n]/)
+              .map((s: string) => s.trim().replace(/^[\-\*\•]\s*/, ""))
+              .filter(Boolean);
+            if (parts.length > 0)
+              comboSels = [{ items: parts.map((p: string) => ({ name: p })) }];
           }
         }
         const hasCombo = Array.isArray(comboSels) && comboSels.length > 0;
@@ -658,7 +684,14 @@ class BillPDFGenerator {
                   group.dishes ||
                   group.selections ||
                   group.selectedDishes ||
-                  (Array.isArray(group) ? group : (group.name || group.DishName || group.itemName || group.dishName ? [group] : []));
+                  (Array.isArray(group)
+                    ? group
+                    : group.name ||
+                        group.DishName ||
+                        group.itemName ||
+                        group.dishName
+                      ? [group]
+                      : []);
                 if (Array.isArray(choices)) {
                   return (
                     choices
@@ -667,7 +700,11 @@ class BillPDFGenerator {
                           parseFloat(opt.surcharge || 0) +
                           parseFloat(opt.dishPrice || 0);
                         const optName =
-                          opt.name || opt.DishName || opt.itemName || opt.dishName || "";
+                          opt.name ||
+                          opt.DishName ||
+                          opt.itemName ||
+                          opt.dishName ||
+                          "";
                         return `<div class="item-modifiers">- ${optName}${effectiveAdd > 0 ? ` (+${currencySymbol}${effectiveAdd.toFixed(2)})` : ""}</div>`;
                       })
                       .join("") || ""

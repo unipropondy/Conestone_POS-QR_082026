@@ -2833,6 +2833,12 @@ router.post("/save", async (req, res) => {
           }
         }
 
+        const totalLineItemDisc = Number(itemDiscountAmount) || 0;
+        const billOrderDisc = Number(orderDiscountAmount) || 0;
+        // SettlementHeader.DiscountAmount should reflect only the bill-level discount because SubTotal is already post-item-discount.
+        // If there is no bill-level discount, DiscountAmount is 0 (so views and calculations don't double-deduct item discounts).
+        const settlementDiscountAmount = billOrderDisc > 0 ? billOrderDisc : 0;
+
         const headerResult = await transaction
           .request()
           .input("SettlementID", sql.UniqueIdentifier, settlementId)
@@ -2842,8 +2848,7 @@ router.post("/save", async (req, res) => {
           .input(
             "DiscountAmount",
             sql.Money,
-            (Number(orderDiscountAmount) || 0) +
-              (Number(itemDiscountAmount) || 0),
+            settlementDiscountAmount,
           )
           .input("DiscountType", sql.NVarChar(50), discountType || "fixed")
           .input("BillNo", sql.NVarChar(50), finalBillNo)
@@ -2882,7 +2887,7 @@ router.post("/save", async (req, res) => {
             discountPercentage || null,
           )
           .input("DiscountRemarks", sql.NVarChar(1000), discountRemarks || null)
-          .input("TotalDiscountAmount", sql.Decimal(18, 2), discountAmount || 0)
+          .input("TotalDiscountAmount", sql.Decimal(18, 2), settlementDiscountAmount)
           .input(
             "TotalLineItemDiscountAmount",
             sql.Decimal(18, 2),
@@ -2955,7 +2960,7 @@ router.post("/save", async (req, res) => {
         );
 
         if (payments && Array.isArray(payments) && payments.length > 0) {
-          if (Number(discountAmount) > 0) {
+          if (Number(settlementDiscountAmount) > 0) {
             const discReq = transaction
               .request()
               .input("SettlementID", sql.UniqueIdentifier, settlementId)
@@ -2965,7 +2970,7 @@ router.post("/save", async (req, res) => {
                 sql.VarChar(255),
                 String(discountType || "Fixed") + " Discount",
               )
-              .input("DiscAmount", sql.Money, discountAmount);
+              .input("DiscAmount", sql.Money, settlementDiscountAmount);
             await discReq.query(`
             INSERT INTO SettlementDiscountDetail (SettlementId, DiscountId, Description, SysAmount, ManualAmount, SortageOrExces)
             VALUES (@SettlementID, @DiscountID, @DiscountDesc, @DiscAmount, @DiscAmount, 0);
@@ -2990,7 +2995,7 @@ router.post("/save", async (req, res) => {
           `;
           }
 
-          if (Number(discountAmount) > 0) {
+          if (Number(settlementDiscountAmount) > 0) {
             settlementSql += `
             INSERT INTO SettlementDiscountDetail (SettlementId, DiscountId, Description, SysAmount, ManualAmount, SortageOrExces)
             VALUES (@SettlementID, @DiscountID, @DiscountDesc, @DiscAmount, @DiscAmount, 0);
@@ -3006,7 +3011,7 @@ router.post("/save", async (req, res) => {
             .input("AmountDiff", sql.Money, 0)
             .input("ReceiptCount", sql.Numeric(18, 0), receiptCount);
 
-          if (Number(discountAmount) > 0) {
+          if (Number(settlementDiscountAmount) > 0) {
             settlementReq
               .input("DiscountID", sql.UniqueIdentifier, DEFAULT_GUID)
               .input(
@@ -3014,7 +3019,7 @@ router.post("/save", async (req, res) => {
                 sql.VarChar(255),
                 String(discountType || "Fixed") + " Discount",
               )
-              .input("DiscAmount", sql.Money, discountAmount);
+              .input("DiscAmount", sql.Money, settlementDiscountAmount);
           }
 
           await settlementReq.query(settlementSql);

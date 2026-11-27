@@ -1,5 +1,9 @@
 import { API_URL } from "@/constants/Config";
-import { Ionicons, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
+import {
+  Ionicons,
+  MaterialCommunityIcons,
+  MaterialIcons,
+} from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   endOfMonth,
@@ -299,22 +303,32 @@ export default function SalesReport() {
     "TAKEAWAY",
   ]);
   const [sortOrder, setSortOrder] = useState<"NEWEST" | "HIGHEST">("NEWEST");
-  const [orderChannelFilter, setOrderChannelFilter] = useState<"ALL" | "QR" | "KIOSK">("ALL");
+  const [orderChannelFilter, setOrderChannelFilter] = useState<
+    "ALL" | "QR" | "KIOSK"
+  >("ALL");
 
   const isKioskOrderItem = (s: any) => {
-    const entry = String(s.entryStatus || s.entry_status || "").trim().toUpperCase();
+    const entry = String(s.entryStatus || s.entry_status || "")
+      .trim()
+      .toUpperCase();
     if (entry === "Q") return false;
     return (
       entry === "K" ||
       !!s.isKioskOrder ||
-      String(s.UserLogin || "").trim().toLowerCase() === "kiosk" ||
-      String(s.RoleName || "").trim().toUpperCase() === "KIOSK"
+      String(s.UserLogin || "")
+        .trim()
+        .toLowerCase() === "kiosk" ||
+      String(s.RoleName || "")
+        .trim()
+        .toUpperCase() === "KIOSK"
     );
   };
 
   const isQROrderItem = (s: any) => {
     if (isKioskOrderItem(s)) return false;
-    const entry = String(s.entryStatus || s.entry_status || "").trim().toUpperCase();
+    const entry = String(s.entryStatus || s.entry_status || "")
+      .trim()
+      .toUpperCase();
     return entry === "Q" || !!s.isQROrder;
   };
   const [detailReportType, setDetailReportType] =
@@ -491,11 +505,13 @@ export default function SalesReport() {
   };
 
   const finalBillAmount = selectedOrder
-    ? Number(selectedOrder.SubTotal || 0) -
-      Number(selectedOrder.DiscountAmount || 0) +
-      Number(selectedOrder.ServiceCharge || 0) +
-      Number(selectedOrder.TakeawayCharge || 0) +
-      Number(selectedOrder.TotalTax || 0)
+    ? Number(selectedOrder.SysAmount) > 0
+      ? Number(selectedOrder.SysAmount)
+      : Number(selectedOrder.SubTotal || 0) -
+        Number(selectedOrder.DiscountAmount || 0) +
+        Number(selectedOrder.ServiceCharge || 0) +
+        Number(selectedOrder.TakeawayCharge || 0) +
+        Number(selectedOrder.TotalTax || 0)
     : 0;
 
   const allocatedSplitsSum = useMemo(() => {
@@ -1565,7 +1581,9 @@ export default function SalesReport() {
         orderChannelFilter === "ALL" ||
         (orderChannelFilter === "QR" && isQROrderItem(s)) ||
         (orderChannelFilter === "KIOSK" && isKioskOrderItem(s));
-      return (showCancelledOrders || !s.IsCancelled) && cashierMatch && channelMatch;
+      return (
+        (showCancelledOrders || !s.IsCancelled) && cashierMatch && channelMatch
+      );
     });
 
     if (sortOrder === "NEWEST") {
@@ -1577,7 +1595,13 @@ export default function SalesReport() {
     } else {
       return [...filtered].sort((a, b) => b.SysAmount - a.SysAmount);
     }
-  }, [baseFilteredSales, showCancelledOrders, sortOrder, selectedCashierId, orderChannelFilter]);
+  }, [
+    baseFilteredSales,
+    showCancelledOrders,
+    sortOrder,
+    selectedCashierId,
+    orderChannelFilter,
+  ]);
 
   const filteredMetrics = useMemo(() => {
     const processedBills = new Set<string>();
@@ -2324,16 +2348,29 @@ export default function SalesReport() {
         isCombo: item.isCombo,
       }));
 
+      const sub = Number(selectedOrder.SubTotal || 0);
+      const sc = Number(selectedOrder.ServiceCharge || 0);
+      const tax = Number(selectedOrder.TotalTax || 0);
+      const tc = Number(selectedOrder.TakeawayCharge || 0);
+      const sysAmt = Number(selectedOrder.SysAmount || 0);
+      const isRedundantItemDiscount =
+        Number(selectedOrder?.DiscountAmount || 0) > 0 &&
+        Math.abs(sub + sc + tax + tc - sysAmt) < 0.05;
+
+      const effectiveBillDiscount = isRedundantItemDiscount
+        ? 0
+        : Number(selectedOrder.DiscountAmount ?? 0);
+
       const isPercentage = selectedOrder.DiscountType === "percentage";
       const discountValue = isPercentage
         ? Number(selectedOrder.DiscountPercentage ?? 0)
-        : Number(selectedOrder.DiscountAmount ?? 0);
+        : effectiveBillDiscount;
 
       const discountInfo = {
-        applied: Number(selectedOrder.DiscountAmount ?? 0) > 0,
+        applied: effectiveBillDiscount > 0,
         type: (selectedOrder.DiscountType || "fixed") as "fixed" | "percentage",
         value: discountValue,
-        amount: Number(selectedOrder.DiscountAmount ?? 0),
+        amount: effectiveBillDiscount,
         subtotal: Number(selectedOrder.SubTotal ?? 0),
       };
 
@@ -2387,7 +2424,7 @@ export default function SalesReport() {
           selectedOrder.CashierName ||
           "",
         // Sunmi template details
-        discountAmount: Number(selectedOrder.DiscountAmount ?? 0),
+        discountAmount: effectiveBillDiscount,
         discountType: selectedOrder.DiscountType || null,
         discountValue: discountValue,
         subTotal: Number(selectedOrder.SubTotal ?? 0),
@@ -3909,8 +3946,13 @@ export default function SalesReport() {
                 "qr-code-outline",
                 "#8b5cf6",
                 false,
-                orderChannelFilter === "QR" ? "Showing QR Orders (tap to clear)" : undefined,
-                () => setOrderChannelFilter((prev) => (prev === "QR" ? "ALL" : "QR")),
+                orderChannelFilter === "QR"
+                  ? "Showing QR Orders (tap to clear)"
+                  : undefined,
+                () =>
+                  setOrderChannelFilter((prev) =>
+                    prev === "QR" ? "ALL" : "QR",
+                  ),
                 orderChannelFilter === "QR",
               )}
               {renderMetricTile(
@@ -3929,8 +3971,13 @@ export default function SalesReport() {
                 "touch-app",
                 "#0ea5e9",
                 false,
-                orderChannelFilter === "KIOSK" ? "Showing Kiosk Orders (tap to clear)" : undefined,
-                () => setOrderChannelFilter((prev) => (prev === "KIOSK" ? "ALL" : "KIOSK")),
+                orderChannelFilter === "KIOSK"
+                  ? "Showing Kiosk Orders (tap to clear)"
+                  : undefined,
+                () =>
+                  setOrderChannelFilter((prev) =>
+                    prev === "KIOSK" ? "ALL" : "KIOSK",
+                  ),
                 orderChannelFilter === "KIOSK",
               )}
               {renderMetricTile(
@@ -4049,7 +4096,10 @@ export default function SalesReport() {
                 "#8b5cf6",
                 false,
                 orderChannelFilter === "QR" ? "Showing QR Orders" : undefined,
-                () => setOrderChannelFilter((prev) => (prev === "QR" ? "ALL" : "QR")),
+                () =>
+                  setOrderChannelFilter((prev) =>
+                    prev === "QR" ? "ALL" : "QR",
+                  ),
                 orderChannelFilter === "QR",
               )}
               {renderMetricTile(
@@ -4082,8 +4132,13 @@ export default function SalesReport() {
                 "touch-app",
                 "#0ea5e9",
                 true,
-                orderChannelFilter === "KIOSK" ? "Showing Kiosk Orders (tap to clear)" : undefined,
-                () => setOrderChannelFilter((prev) => (prev === "KIOSK" ? "ALL" : "KIOSK")),
+                orderChannelFilter === "KIOSK"
+                  ? "Showing Kiosk Orders (tap to clear)"
+                  : undefined,
+                () =>
+                  setOrderChannelFilter((prev) =>
+                    prev === "KIOSK" ? "ALL" : "KIOSK",
+                  ),
                 orderChannelFilter === "KIOSK",
               )}
             </View>
@@ -4820,7 +4875,14 @@ export default function SalesReport() {
 
       {/* Recent Transactions Header */}
       <View style={styles.sectionHeader}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
           <Text style={styles.sectionHeaderText}>RECENT TRANSACTIONS</Text>
           {orderChannelFilter !== "ALL" && (
             <TouchableOpacity
@@ -4829,8 +4891,10 @@ export default function SalesReport() {
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 4,
-                backgroundColor: orderChannelFilter === "QR" ? "#8b5cf615" : "#0ea5e915",
-                borderColor: orderChannelFilter === "QR" ? "#8b5cf6" : "#0ea5e9",
+                backgroundColor:
+                  orderChannelFilter === "QR" ? "#8b5cf615" : "#0ea5e915",
+                borderColor:
+                  orderChannelFilter === "QR" ? "#8b5cf6" : "#0ea5e9",
                 borderWidth: 1,
                 paddingHorizontal: 8,
                 paddingVertical: 2,
@@ -4844,7 +4908,9 @@ export default function SalesReport() {
                   color: orderChannelFilter === "QR" ? "#8b5cf6" : "#0ea5e9",
                 }}
               >
-                {orderChannelFilter === "QR" ? "QR ORDERS ONLY" : "KIOSK ORDERS ONLY"}
+                {orderChannelFilter === "QR"
+                  ? "QR ORDERS ONLY"
+                  : "KIOSK ORDERS ONLY"}
               </Text>
               <Ionicons
                 name="close-circle"
@@ -4857,10 +4923,19 @@ export default function SalesReport() {
         <TouchableOpacity
           onPress={onRefresh}
           disabled={refreshing}
-          style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: refreshing ? 0.6 : 1 }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            opacity: refreshing ? 0.6 : 1,
+          }}
         >
-          {refreshing && <ActivityIndicator size="small" color={Theme.primary} />}
-          <Text style={styles.seeAllText}>{refreshing ? "REFRESHING..." : "REFRESH"}</Text>
+          {refreshing && (
+            <ActivityIndicator size="small" color={Theme.primary} />
+          )}
+          <Text style={styles.seeAllText}>
+            {refreshing ? "REFRESHING..." : "REFRESH"}
+          </Text>
         </TouchableOpacity>
       </View>
     </>
@@ -5724,10 +5799,18 @@ export default function SalesReport() {
                     const regularDiscountAmt = Number(
                       selectedOrder?.DiscountAmount || 0,
                     );
+                    const sub = Number(selectedOrder?.SubTotal || 0);
+                    const sc = Number(selectedOrder?.ServiceCharge || 0);
+                    const tax = Number(selectedOrder?.TotalTax || 0);
+                    const tc = Number(selectedOrder?.TakeawayCharge || 0);
+                    const sysAmt = Number(selectedOrder?.SysAmount || 0);
+                    const isRedundantItemDiscount =
+                      regularDiscountAmt > 0 &&
+                      Math.abs(sub + sc + tax + tc - sysAmt) < 0.05;
 
                     return (
                       <>
-                        {regularDiscountAmt > 0 && (
+                        {regularDiscountAmt > 0 && !isRedundantItemDiscount && (
                           <View
                             style={{
                               flexDirection: "row",
