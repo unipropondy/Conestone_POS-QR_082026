@@ -1,8 +1,12 @@
 // components/SunmiPrinterService.ts - AUTOMATIC 58MM/80MM DETECTOR AND FORMATTER
-import { Platform, NativeModules } from "react-native";
+import { NativeModules, Platform } from "react-native";
 import { API_URL } from "../constants/Config";
-import { formatToSingaporeDate, formatToSingaporeTime, parseDatabaseDate } from "../utils/timezoneHelper";
 import { useCompanySettingsStore } from "../stores/companySettingsStore";
+import {
+  formatToSingaporeDate,
+  formatToSingaporeTime,
+  parseDatabaseDate,
+} from "../utils/timezoneHelper";
 
 const { SunmiPrinterDetector } = NativeModules;
 
@@ -40,7 +44,10 @@ export class PrintFormatter58mm implements PrintFormatter {
     if (displayText.length > maxWidth) {
       displayText = displayText.substring(0, maxWidth - 3) + "...";
     }
-    const padding = Math.max(0, Math.floor((maxWidth - displayText.length) / 2));
+    const padding = Math.max(
+      0,
+      Math.floor((maxWidth - displayText.length) / 2),
+    );
     return " ".repeat(padding) + displayText + "\n";
   }
 
@@ -106,7 +113,10 @@ export class PrintFormatter80mm implements PrintFormatter {
     if (displayText.length > maxWidth) {
       displayText = displayText.substring(0, maxWidth - 3) + "...";
     }
-    const padding = Math.max(0, Math.floor((maxWidth - displayText.length) / 2));
+    const padding = Math.max(
+      0,
+      Math.floor((maxWidth - displayText.length) / 2),
+    );
     return " ".repeat(padding) + displayText + "\n";
   }
 
@@ -170,10 +180,10 @@ export class SunmiPrinterManager {
 
   static async init(): Promise<void> {
     if (this.isInitialized) return;
-    
+
     console.log("🖨️ [SunmiPrinterManager] Detected Sunmi printer");
     try {
-      const model = ((Platform.constants as any).Model || '').toUpperCase();
+      const model = ((Platform.constants as any).Model || "").toUpperCase();
       console.log(`🖨️ [SunmiPrinterManager] Device Model: ${model}`);
       if (model.includes("D3")) {
         this.paperSize = "80mm";
@@ -188,15 +198,22 @@ export class SunmiPrinterManager {
         this.paperSize = "80mm";
       }
     } catch (e) {
-      console.warn("🖨️ [SunmiPrinterManager] Size detection failed, falling back to 80mm", e);
+      console.warn(
+        "🖨️ [SunmiPrinterManager] Size detection failed, falling back to 80mm",
+        e,
+      );
       this.paperSize = "80mm";
     }
 
     if (this.paperSize === "80mm") {
-      console.log("🖨️ [SunmiPrinterManager] Selected print template: PrintFormatter80mm");
+      console.log(
+        "🖨️ [SunmiPrinterManager] Selected print template: PrintFormatter80mm",
+      );
       this.formatter = new PrintFormatter80mm();
     } else {
-      console.log("🖨️ [SunmiPrinterManager] Selected print template: PrintFormatter58mm");
+      console.log(
+        "🖨️ [SunmiPrinterManager] Selected print template: PrintFormatter58mm",
+      );
       this.formatter = new PrintFormatter58mm();
     }
     this.isInitialized = true;
@@ -233,9 +250,9 @@ class SunmiPrinterService {
   private static async urlToBase64(url: string): Promise<string> {
     console.log("🔄 Converting URL to Base64 (Robust):", url);
     try {
-      if (Platform.OS === 'android' || Platform.OS === 'ios') {
-        const FileSystem = require('expo-file-system');
-        const filename = 'temp_logo_sunmi_' + Date.now() + '.png';
+      if (Platform.OS === "android" || Platform.OS === "ios") {
+        const FileSystem = require("expo-file-system");
+        const filename = "temp_logo_sunmi_" + Date.now() + ".png";
         const fileUri = FileSystem.cacheDirectory + filename;
         const downloadRes = await FileSystem.downloadAsync(url, fileUri);
         const base64 = await FileSystem.readAsStringAsync(downloadRes.uri, {
@@ -247,7 +264,10 @@ class SunmiPrinterService {
         return base64;
       }
     } catch (err) {
-      console.warn("⚠️ FileSystem Base64 conversion failed, trying fallback fetch:", err);
+      console.warn(
+        "⚠️ FileSystem Base64 conversion failed, trying fallback fetch:",
+        err,
+      );
     }
 
     const response = await fetch(url);
@@ -268,14 +288,18 @@ class SunmiPrinterService {
   }
 
   private static async printLogos(companySettings: any): Promise<void> {
-    const hasCompanyLogo = companySettings.showCompanyLogo && companySettings.companyLogo;
-    const hasHalalLogo = companySettings.showHalalLogo && companySettings.halalLogo;
+    const hasCompanyLogo =
+      companySettings.showCompanyLogo && companySettings.companyLogo;
+    const hasHalalLogo =
+      companySettings.showHalalLogo && companySettings.halalLogo;
 
     if (hasCompanyLogo) {
       try {
         let logoUrl = companySettings.companyLogo;
         if (logoUrl && !logoUrl.startsWith("http")) {
-          logoUrl = logoUrl.startsWith("/") ? `${API_URL}${logoUrl}` : `${API_URL}/${logoUrl}`;
+          logoUrl = logoUrl.startsWith("/")
+            ? `${API_URL}${logoUrl}`
+            : `${API_URL}/${logoUrl}`;
         }
         const base64Image = await this.urlToBase64(logoUrl);
         await SunmiModule.printImageBase64(base64Image);
@@ -286,7 +310,9 @@ class SunmiPrinterService {
         try {
           let prodUrl = companySettings.companyLogo;
           if (prodUrl && !prodUrl.startsWith("http")) {
-            prodUrl = prodUrl.startsWith("/") ? `${API_URL}${prodUrl}` : `${API_URL}/${prodUrl}`;
+            prodUrl = prodUrl.startsWith("/")
+              ? `${API_URL}${prodUrl}`
+              : `${API_URL}/${prodUrl}`;
             const base64Image = await this.urlToBase64(prodUrl);
             await SunmiModule.printImageBase64(base64Image);
             await SunmiModule.lineWrap(1);
@@ -299,7 +325,9 @@ class SunmiPrinterService {
       try {
         let halalUrl = companySettings.halalLogo;
         if (halalUrl && !halalUrl.startsWith("http")) {
-          halalUrl = halalUrl.startsWith("/") ? `${API_URL}${halalUrl}` : `${API_URL}/${halalUrl}`;
+          halalUrl = halalUrl.startsWith("/")
+            ? `${API_URL}${halalUrl}`
+            : `${API_URL}/${halalUrl}`;
         }
         const base64Image = await this.urlToBase64(halalUrl);
         await SunmiModule.printImageBase64(base64Image);
@@ -310,7 +338,9 @@ class SunmiPrinterService {
         try {
           let prodUrl = companySettings.halalLogo;
           if (prodUrl && !prodUrl.startsWith("http")) {
-            prodUrl = prodUrl.startsWith("/") ? `${API_URL}${prodUrl}` : `${API_URL}/${prodUrl}`;
+            prodUrl = prodUrl.startsWith("/")
+              ? `${API_URL}${prodUrl}`
+              : `${API_URL}/${prodUrl}`;
             const base64Image = await this.urlToBase64(prodUrl);
             await SunmiModule.printImageBase64(base64Image);
             await SunmiModule.lineWrap(1);
@@ -320,13 +350,16 @@ class SunmiPrinterService {
     }
   }
 
-  static async printReceipt(saleData: any, companySettings: any): Promise<boolean> {
+  static async printReceipt(
+    saleData: any,
+    companySettings: any,
+  ): Promise<boolean> {
     try {
       if (!SunmiModule) {
         const initialized = await this.init();
         if (!initialized) return false;
       }
-      
+
       await SunmiPrinterManager.init();
       const formatter = SunmiPrinterManager.getFormatter();
       const nameLimit = formatter.getLineWidth() === 48 ? 24 : 12;
@@ -351,7 +384,9 @@ class SunmiPrinterService {
         if (SunmiModule.setBold) await SunmiModule.setBold(true);
       } catch (_) {}
 
-      await SunmiModule.printText(formatter.center(companySettings.name || "YOUR STORE"));
+      await SunmiModule.printText(
+        formatter.center(companySettings.name || "YOUR STORE"),
+      );
       await SunmiModule.lineWrap(1);
 
       try {
@@ -370,44 +405,73 @@ class SunmiPrinterService {
       }
 
       if (companySettings.phone) {
-        await SunmiModule.printText(formatter.center(`📞 ${companySettings.phone}`));
+        await SunmiModule.printText(
+          formatter.center(`📞 ${companySettings.phone}`),
+        );
       }
 
       if (companySettings.email) {
-        await SunmiModule.printText(formatter.center(`📧 ${companySettings.email}`));
+        await SunmiModule.printText(
+          formatter.center(`📧 ${companySettings.email}`),
+        );
       }
 
       if (companySettings.gstNo) {
-        await SunmiModule.printText(formatter.center(`GST: ${companySettings.gstNo}`));
+        await SunmiModule.printText(
+          formatter.center(`GST: ${companySettings.gstNo}`),
+        );
       }
 
       await SunmiModule.printText(formatter.doubleDivider("="));
       await SunmiModule.lineWrap(1);
 
       // ============ BILL DETAILS ============
-      const saleDate = saleData.originalDate ? parseDatabaseDate(saleData.originalDate) : 
-                       saleData.date ? parseDatabaseDate(saleData.date) : 
-                       new Date();
-      const dateStr = formatToSingaporeDate(saleDate, { day: '2-digit', month: '2-digit', year: 'numeric' });
-      const timeStr = formatToSingaporeTime(saleDate).replace(/(am|pm)/gi, (m) => m.toUpperCase());
+      const saleDate = saleData.originalDate
+        ? parseDatabaseDate(saleData.originalDate)
+        : saleData.date
+          ? parseDatabaseDate(saleData.date)
+          : new Date();
+      const dateStr = formatToSingaporeDate(saleDate, {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+      const timeStr = formatToSingaporeTime(saleDate).replace(
+        /(am|pm)/gi,
+        (m) => m.toUpperCase(),
+      );
 
       if (saleData.tableNo) {
-        const cleanTableNo = /^\d+$/.test(String(saleData.tableNo).trim()) 
-          ? String(saleData.tableNo).trim().padStart(2, '0') 
+        const cleanTableNo = /^\d+$/.test(String(saleData.tableNo).trim())
+          ? String(saleData.tableNo).trim().padStart(2, "0")
           : saleData.tableNo;
         try {
           if (SunmiModule.setBold) await SunmiModule.setBold(true);
         } catch (_) {}
-        await SunmiModule.printText(formatter.twoCols(`INVOICE NO: ${saleData.invoiceNumber || saleData.id}`, `TABLE: ${cleanTableNo}`));
+        await SunmiModule.printText(
+          formatter.twoCols(
+            `INVOICE NO: ${saleData.invoiceNumber || saleData.id}`,
+            `TABLE: ${cleanTableNo}`,
+          ),
+        );
         try {
           if (SunmiModule.setBold) await SunmiModule.setBold(false);
         } catch (_) {}
       } else {
-        await SunmiModule.printText(formatter.left(`INVOICE NO: ${saleData.invoiceNumber || saleData.id}`));
+        await SunmiModule.printText(
+          formatter.left(
+            `INVOICE NO: ${saleData.invoiceNumber || saleData.id}`,
+          ),
+        );
       }
-      await SunmiModule.printText(formatter.left(`DATE: ${dateStr} ${timeStr}`));
+      await SunmiModule.printText(
+        formatter.left(`DATE: ${dateStr} ${timeStr}`),
+      );
       if (saleData.waiterName && saleData.waiterName !== "Staff") {
-        const displayWaiter = String(saleData.waiterName).replace(/\s*\(quick serve\)/gi, "").trim() || "Staff";
+        const displayWaiter =
+          String(saleData.waiterName)
+            .replace(/\s*\(quick serve\)/gi, "")
+            .trim() || "Staff";
         await SunmiModule.printText(formatter.left(`WAITER: ${displayWaiter}`));
       }
       await SunmiModule.printText(formatter.divider("-"));
@@ -416,18 +480,36 @@ class SunmiPrinterService {
       await SunmiModule.printText(formatter.itemHeader());
       await SunmiModule.printText(formatter.divider("-"));
 
-      const printItems = (saleData.items || []).filter((i: any) => i.status !== "VOIDED");
-      const activeItems = (saleData.items || []).filter((i: any) => i.status !== "VOIDED" && i.statusCode !== 0);
-      const allItemsHaveSC = activeItems.length > 0 && activeItems.every((item: any) => {
-        const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
-        return !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true);
-      });
+      const printItems = (saleData.items || []).filter(
+        (i: any) => i.status !== "VOIDED",
+      );
+      const activeItems = (saleData.items || []).filter(
+        (i: any) => i.status !== "VOIDED" && i.statusCode !== 0,
+      );
+      const allItemsHaveSC =
+        activeItems.length > 0 &&
+        activeItems.every((item: any) => {
+          const isTakeawayItem =
+            item.isTakeaway ||
+            item.IsTakeaway ||
+            item.isTakeAway ||
+            item.IsTakeAway;
+          return (
+            !isTakeawayItem &&
+            (Number(item.isServiceCharge) === 1 ||
+              item.isServiceCharge === true)
+          );
+        });
 
       for (const item of printItems) {
-        const fullItemName = item.name || item.DishName || item.ProductName || "";
-        const qtyNum = parseInt(String(item.qty || item.quantity || item.Quantity || 1)) || 1;
+        const fullItemName =
+          item.name || item.DishName || item.ProductName || "";
+        const qtyNum =
+          parseInt(String(item.qty || item.quantity || item.Quantity || 1)) ||
+          1;
         const qty = qtyNum.toString();
-        const priceNum = parseFloat(String(item.price || item.Price || item.Cost || 0)) || 0;
+        const priceNum =
+          parseFloat(String(item.price || item.Price || item.Cost || 0)) || 0;
         const price = `${symbol}${priceNum.toFixed(2)}`;
         const totalNum = priceNum * qtyNum;
         const total = `${symbol}${totalNum.toFixed(2)}`;
@@ -436,7 +518,9 @@ class SunmiPrinterService {
           await SunmiModule.printText(formatter.left(fullItemName));
           await SunmiModule.printText(formatter.itemRow("", qty, price, total));
         } else {
-          await SunmiModule.printText(formatter.itemRow(fullItemName, qty, price, total));
+          await SunmiModule.printText(
+            formatter.itemRow(fullItemName, qty, price, total),
+          );
         }
 
         const songName = item.songName || item.SongName || "";
@@ -447,9 +531,17 @@ class SunmiPrinterService {
         if (item.modifiers && Array.isArray(item.modifiers)) {
           for (const m of item.modifiers) {
             const mName = (m.ModifierName || m.name || "").trim();
-            const mAmt = parseFloat(String(m.Amount ?? m.Price ?? m.amount ?? m.price ?? 0)) || 0;
+            const mAmt =
+              parseFloat(
+                String(m.Amount ?? m.Price ?? m.amount ?? m.price ?? 0),
+              ) || 0;
             if (mAmt > 0) {
-              await SunmiModule.printText(formatter.twoCols(`   + ${mName}`, `${symbol}${(mAmt * qtyNum).toFixed(2)}`));
+              await SunmiModule.printText(
+                formatter.twoCols(
+                  `   + ${mName}`,
+                  `${symbol}${(mAmt * qtyNum).toFixed(2)}`,
+                ),
+              );
             }
           }
         }
@@ -457,20 +549,35 @@ class SunmiPrinterService {
         const discAmt = Number(item.discountAmount ?? item.discount ?? 0);
         if (discAmt > 0) {
           const discType = item.discountType || "percentage";
-          const isCombo = item.isCombo === true || String(item.isCombo) === "1" || item.isCombo === 1;
-          const discountBasis = isCombo ? (item.basePrice ?? item.price ?? 0) : (item.price ?? 0);
+          const isCombo =
+            item.isCombo === true ||
+            String(item.isCombo) === "1" ||
+            item.isCombo === 1;
+          const discountBasis = isCombo
+            ? (item.basePrice ?? item.price ?? 0)
+            : (item.price ?? 0);
           const baseItemTotal = (Number(item.price ?? 0) || 0) * qtyNum;
           let itemDiscount = 0;
           if (discType === "percentage") {
-            itemDiscount = (discountBasis * (discAmt / 100)) * qtyNum;
+            itemDiscount = discountBasis * (discAmt / 100) * qtyNum;
           } else if (discType === "FOC") {
             itemDiscount = baseItemTotal;
           } else {
             itemDiscount = Math.min(discAmt, discountBasis) * qtyNum;
           }
           const afterDiscTotal = Math.max(0, baseItemTotal - itemDiscount);
-          const discLabel = discType === "FOC" ? "  Discount (FOC):" : discType === "percentage" ? `  Discount (${discAmt}%):` : "  Discount:";
-          await SunmiModule.printText(formatter.twoCols(discLabel, `-${symbol}${itemDiscount.toFixed(2)}`));
+          const discLabel =
+            discType === "FOC"
+              ? "  Discount (FOC):"
+              : discType === "percentage"
+                ? `  Discount (${discAmt}%):`
+                : "  Discount:";
+          await SunmiModule.printText(
+            formatter.twoCols(
+              discLabel,
+              `-${symbol}${itemDiscount.toFixed(2)}`,
+            ),
+          );
         }
       }
 
@@ -482,15 +589,20 @@ class SunmiPrinterService {
       (saleData.items || []).forEach((item: any) => {
         if (item.status === "VOIDED") return;
         const qtyNum = parseInt(String(item.qty || item.quantity || 1)) || 1;
-        const isCombo = item.isCombo === true || String(item.isCombo) === "1" || item.isCombo === 1;
-        const discountBasis = isCombo ? (item.basePrice ?? item.price ?? 0) : (item.price ?? 0);
+        const isCombo =
+          item.isCombo === true ||
+          String(item.isCombo) === "1" ||
+          item.isCombo === 1;
+        const discountBasis = isCombo
+          ? (item.basePrice ?? item.price ?? 0)
+          : (item.price ?? 0);
         const baseTotal = (item.price || 0) * qtyNum;
         let itemDiscount = 0;
         const discAmt = Number(item.discountAmount ?? item.discount ?? 0);
         const discType = item.discountType || "percentage";
         if (discAmt > 0) {
           if (discType === "percentage") {
-            itemDiscount = (discountBasis * (discAmt / 100)) * qtyNum;
+            itemDiscount = discountBasis * (discAmt / 100) * qtyNum;
           } else {
             itemDiscount = Math.min(discAmt, discountBasis) * qtyNum;
           }
@@ -517,52 +629,91 @@ class SunmiPrinterService {
               }
             : null);
 
-      let orderDiscount = finalDiscountInfo?.amount || parseFloat(String(saleData.discountAmount || 0)) || 0;
-      if (totalItemDiscount > 0 && Math.abs(orderDiscount - totalItemDiscount) < 0.01) {
+      let orderDiscount =
+        finalDiscountInfo?.amount ||
+        parseFloat(String(saleData.discountAmount || 0)) ||
+        0;
+      if (
+        totalItemDiscount > 0 &&
+        Math.abs(orderDiscount - totalItemDiscount) < 0.01
+      ) {
         orderDiscount = 0;
       } else if (totalItemDiscount > 0 && orderDiscount > totalItemDiscount) {
         orderDiscount = orderDiscount - totalItemDiscount;
       }
 
-      if (orderDiscount === 0 && finalDiscountInfo && finalDiscountInfo.applied !== false && finalDiscountInfo.value > 0 && totalItemDiscount === 0) {
-        const subtotalPostItemDisc = Math.max(0, grossTotal - totalItemDiscount);
+      if (
+        orderDiscount === 0 &&
+        finalDiscountInfo &&
+        finalDiscountInfo.applied !== false &&
+        finalDiscountInfo.value > 0 &&
+        totalItemDiscount === 0
+      ) {
+        const subtotalPostItemDisc = Math.max(
+          0,
+          grossTotal - totalItemDiscount,
+        );
         if (finalDiscountInfo.type === "percentage") {
-          orderDiscount = (subtotalPostItemDisc * finalDiscountInfo.value) / 100;
+          orderDiscount =
+            (subtotalPostItemDisc * finalDiscountInfo.value) / 100;
         } else {
-          orderDiscount = Math.min(finalDiscountInfo.value, subtotalPostItemDisc);
+          orderDiscount = Math.min(
+            finalDiscountInfo.value,
+            subtotalPostItemDisc,
+          );
         }
       }
 
       const hasAnyDiscount = totalItemDiscount > 0 || orderDiscount > 0;
       let currentSubtotal = grossTotal;
 
-      await SunmiModule.printText(formatter.twoCols("Sub Total:", `${symbol}${grossTotal.toFixed(2)}`));
+      await SunmiModule.printText(
+        formatter.twoCols("Sub Total:", `${symbol}${grossTotal.toFixed(2)}`),
+      );
 
       if (totalItemDiscount > 0) {
-        await SunmiModule.printText(formatter.twoCols("Item Discounts:", `-${symbol}${totalItemDiscount.toFixed(2)}`));
+        await SunmiModule.printText(
+          formatter.twoCols(
+            "Item Discounts:",
+            `-${symbol}${totalItemDiscount.toFixed(2)}`,
+          ),
+        );
         currentSubtotal -= totalItemDiscount;
       }
 
       if (orderDiscount > 0) {
-        const discType = finalDiscountInfo?.type || saleData.discountType || "percentage";
+        const discType =
+          finalDiscountInfo?.type || saleData.discountType || "percentage";
         const discVal = finalDiscountInfo?.value ?? saleData.discountValue;
-        const discLabel = discType === "percentage" ? `Discount (${discVal}%):` : "Discount:";
-        await SunmiModule.printText(formatter.twoCols(discLabel, `-${symbol}${orderDiscount.toFixed(2)}`));
+        const discLabel =
+          discType === "percentage" ? `Discount (${discVal}%):` : "Discount:";
+        await SunmiModule.printText(
+          formatter.twoCols(discLabel, `-${symbol}${orderDiscount.toFixed(2)}`),
+        );
         currentSubtotal -= orderDiscount;
       }
 
       if (hasAnyDiscount) {
         await SunmiModule.printText(formatter.divider("-"));
-        await SunmiModule.printText(formatter.twoCols("Net Amount:", `${symbol}${currentSubtotal.toFixed(2)}`));
+        await SunmiModule.printText(
+          formatter.twoCols(
+            "Net Amount:",
+            `${symbol}${currentSubtotal.toFixed(2)}`,
+          ),
+        );
       }
       await SunmiModule.printText(formatter.divider("-"));
 
       // ============ SERVICE CHARGE & GST ============
-      let finalTotal = saleData.total || saleData.totalAmount || currentSubtotal;
+      let finalTotal =
+        saleData.total || saleData.totalAmount || currentSubtotal;
       const gstRate = companySettings.gstPercentage || 0;
       const scPercentage = companySettings.serviceChargePercentage || 0;
-      const savedSC = saleData.serviceCharge != null ? parseFloat(String(saleData.serviceCharge)) : null;
-      
+      const savedSC =
+        saleData.serviceCharge != null
+          ? parseFloat(String(saleData.serviceCharge))
+          : null;
+
       let serviceChargeAmount = 0;
       if (savedSC !== null) {
         serviceChargeAmount = savedSC;
@@ -571,22 +722,34 @@ class SunmiPrinterService {
         (saleData.items || []).forEach((item: any) => {
           if (item.status === "VOIDED") return;
           const qtyNum = parseInt(String(item.qty || item.quantity || 1)) || 1;
-          const isCombo = item.isCombo === true || String(item.isCombo) === "1" || item.isCombo === 1;
-          const discountBasis = isCombo ? (item.basePrice ?? item.price ?? 0) : (item.price ?? 0);
+          const isCombo =
+            item.isCombo === true ||
+            String(item.isCombo) === "1" ||
+            item.isCombo === 1;
+          const discountBasis = isCombo
+            ? (item.basePrice ?? item.price ?? 0)
+            : (item.price ?? 0);
           const baseTotal = (item.price || 0) * qtyNum;
           let itemDiscount = 0;
           const discAmt = Number(item.discountAmount ?? item.discount ?? 0);
           const discType = item.discountType || "percentage";
           if (discAmt > 0) {
             if (discType === "percentage") {
-              itemDiscount = (discountBasis * (discAmt / 100)) * qtyNum;
+              itemDiscount = discountBasis * (discAmt / 100) * qtyNum;
             } else {
               itemDiscount = Math.min(discAmt, discountBasis) * qtyNum;
             }
           }
           const itemSubtotal = baseTotal - itemDiscount;
-          const isTakeawayItem = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
-          const isSC = !isTakeawayItem && (Number(item.isServiceCharge) === 1 || item.isServiceCharge === true);
+          const isTakeawayItem =
+            item.isTakeaway ||
+            item.IsTakeaway ||
+            item.isTakeAway ||
+            item.IsTakeAway;
+          const isSC =
+            !isTakeawayItem &&
+            (Number(item.isServiceCharge) === 1 ||
+              item.isServiceCharge === true);
           if (isSC) {
             scEligibleSubtotal += itemSubtotal;
           }
@@ -596,30 +759,44 @@ class SunmiPrinterService {
           const subtotalPostItemDisc = grossTotal - totalItemDiscount;
           if (subtotalPostItemDisc > 0) {
             const proportion = scEligibleSubtotal / subtotalPostItemDisc;
-            scEligibleNet = Math.max(0, scEligibleSubtotal - proportion * orderDiscount);
+            scEligibleNet = Math.max(
+              0,
+              scEligibleSubtotal - proportion * orderDiscount,
+            );
           }
         }
         serviceChargeAmount = scEligibleNet * (scPercentage / 100);
       }
       const hasSC = serviceChargeAmount > 0;
       const companySettingsStore = useCompanySettingsStore.getState().settings;
-      const takeawayRateFromSettings = companySettingsStore?.takeawayCharges || 0;
-      let takeawayCharge = saleData.takeawayCharge !== undefined ? parseFloat(String(saleData.takeawayCharge)) : 0;
-      
+      const takeawayRateFromSettings =
+        companySettingsStore?.takeawayCharges || 0;
+      let takeawayCharge =
+        saleData.takeawayCharge !== undefined
+          ? parseFloat(String(saleData.takeawayCharge))
+          : 0;
+
       let firstRate: number | null = null;
       let mixed = false;
       let calculatedTWCharge = 0;
       let takeawayQty = 0;
 
       (saleData.items || []).forEach((item: any) => {
-        const isTW = item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway;
+        const isTW =
+          item.isTakeaway ||
+          item.IsTakeaway ||
+          item.isTakeAway ||
+          item.IsTakeAway;
         const isVoided = item.status === "VOIDED" || item.StatusCode === 0;
         if (isTW && !isVoided) {
           const qtyNum = parseInt(String(item.qty || item.quantity || 1)) || 1;
           takeawayQty += qtyNum;
 
-          const dishSpecificTW = Number(item.takeawayCharge ?? item.TakeawayCharge ?? 0);
-          const effectiveTWRate = dishSpecificTW > 0 ? dishSpecificTW : takeawayRateFromSettings;
+          const dishSpecificTW = Number(
+            item.takeawayCharge ?? item.TakeawayCharge ?? 0,
+          );
+          const effectiveTWRate =
+            dishSpecificTW > 0 ? dishSpecificTW : takeawayRateFromSettings;
           calculatedTWCharge += qtyNum * effectiveTWRate;
 
           if (firstRate === null) {
@@ -631,62 +808,104 @@ class SunmiPrinterService {
       });
 
       if (takeawayQty === 0 && takeawayCharge > 0) {
-        const effectiveRate = takeawayRateFromSettings > 0 ? takeawayRateFromSettings : takeawayCharge;
+        const effectiveRate =
+          takeawayRateFromSettings > 0
+            ? takeawayRateFromSettings
+            : takeawayCharge;
         takeawayQty = Math.round(takeawayCharge / effectiveRate) || 1;
       } else if (takeawayQty > 0 && takeawayCharge === 0) {
-        takeawayCharge = calculatedTWCharge > 0 ? calculatedTWCharge : takeawayQty * takeawayRateFromSettings;
+        takeawayCharge =
+          calculatedTWCharge > 0
+            ? calculatedTWCharge
+            : takeawayQty * takeawayRateFromSettings;
       }
-      const takeawayRate = takeawayQty > 0 ? (firstRate !== null && !mixed ? firstRate : takeawayCharge / takeawayQty) : takeawayRateFromSettings;
-      
-      const taxableAmount = currentSubtotal + serviceChargeAmount + takeawayCharge;
+      const takeawayRate =
+        takeawayQty > 0
+          ? firstRate !== null && !mixed
+            ? firstRate
+            : takeawayCharge / takeawayQty
+          : takeawayRateFromSettings;
+
+      const taxableAmount =
+        currentSubtotal + serviceChargeAmount + takeawayCharge;
       const gstAmountRaw = gstRate > 0 ? taxableAmount * (gstRate / 100) : 0;
       const gstAmount = Math.round(gstAmountRaw * 100) / 100;
-      
+
       if (finalTotal === 0) {
         finalTotal = taxableAmount + gstAmount;
       }
-      
-      const printedRoundOff = saleData.roundOff && saleData.roundOff !== 0
-        ? parseFloat((finalTotal - (taxableAmount + gstAmount)).toFixed(2))
-        : 0;
 
+      const printedRoundOff =
+        saleData.roundOff && saleData.roundOff !== 0
+          ? parseFloat((finalTotal - (taxableAmount + gstAmount)).toFixed(2))
+          : 0;
 
       if (hasSC) {
-        await SunmiModule.printText(formatter.twoCols(
-          allItemsHaveSC ? "Service Charge:" : "Item Service Charge:",
-          `${symbol}${serviceChargeAmount.toFixed(2)}`
-        ));
+        await SunmiModule.printText(
+          formatter.twoCols(
+            allItemsHaveSC ? "Service Charge:" : "Item Service Charge:",
+            `${symbol}${serviceChargeAmount.toFixed(2)}`,
+          ),
+        );
       }
 
       if (takeawayCharge > 0) {
-        await SunmiModule.printText(formatter.twoCols("Takeaway Charges:", `${symbol}${takeawayCharge.toFixed(2)}`));
+        await SunmiModule.printText(
+          formatter.twoCols(
+            "Takeaway Charges:",
+            `${symbol}${takeawayCharge.toFixed(2)}`,
+          ),
+        );
       }
 
       if (gstRate > 0) {
-        await SunmiModule.printText(formatter.twoCols(`GST (${gstRate}%):`, `${symbol}${gstAmount.toFixed(2)}`));
+        await SunmiModule.printText(
+          formatter.twoCols(
+            `GST (${gstRate}%):`,
+            `${symbol}${gstAmount.toFixed(2)}`,
+          ),
+        );
         await SunmiModule.printText(formatter.divider("-"));
       }
 
       if (printedRoundOff && printedRoundOff !== 0) {
         const roLabel = printedRoundOff > 0 ? "+Round Off:" : "Round Off:";
-        await SunmiModule.printText(formatter.twoCols(roLabel, `${symbol}${printedRoundOff.toFixed(2)}`));
+        await SunmiModule.printText(
+          formatter.twoCols(roLabel, `${symbol}${printedRoundOff.toFixed(2)}`),
+        );
         await SunmiModule.printText(formatter.divider("-"));
       }
 
       // ============ GRAND TOTAL ============
-      await SunmiModule.printText(formatter.twoCols("GRAND TOTAL:", `${symbol}${finalTotal.toFixed(2)}`));
+      await SunmiModule.printText(
+        formatter.twoCols("GRAND TOTAL:", `${symbol}${finalTotal.toFixed(2)}`),
+      );
       await SunmiModule.printText(formatter.doubleDivider("="));
 
       // ============ PAYMENT ============
       if (saleData.isCheckout) {
-        await SunmiModule.printText(formatter.center("PAYMENT STATUS: PENDING"));
+        await SunmiModule.printText(
+          formatter.center("PAYMENT STATUS: PENDING"),
+        );
       } else {
-        await SunmiModule.printText(formatter.twoCols("PAYMENT:", saleData.paymentMethod || "Cash"));
+        await SunmiModule.printText(
+          formatter.twoCols("PAYMENT:", saleData.paymentMethod || "Cash"),
+        );
 
         if (saleData.cashPaid && saleData.cashPaid > 0) {
-          await SunmiModule.printText(formatter.twoCols("PAID:", `${symbol}${saleData.cashPaid.toFixed(2)}`));
+          await SunmiModule.printText(
+            formatter.twoCols(
+              "PAID:",
+              `${symbol}${saleData.cashPaid.toFixed(2)}`,
+            ),
+          );
           if (saleData.change && saleData.change > 0) {
-            await SunmiModule.printText(formatter.twoCols("CHANGE:", `${symbol}${saleData.change.toFixed(2)}`));
+            await SunmiModule.printText(
+              formatter.twoCols(
+                "CHANGE:",
+                `${symbol}${saleData.change.toFixed(2)}`,
+              ),
+            );
           }
         }
       }
@@ -694,12 +913,24 @@ class SunmiPrinterService {
       // 🏆 Print member reward stats on Sunmi Receipt
       if (saleData.mobileNo) {
         await SunmiModule.printText(formatter.divider("-"));
-        await SunmiModule.printText(formatter.twoCols("Member Phone:", String(saleData.mobileNo)));
+        await SunmiModule.printText(
+          formatter.twoCols("Member Phone:", String(saleData.mobileNo)),
+        );
         if (parseFloat(saleData.rewardPointsEarned) > 0) {
-          await SunmiModule.printText(formatter.twoCols("Points Earned:", `+$${parseFloat(saleData.rewardPointsEarned).toFixed(2)}`));
+          await SunmiModule.printText(
+            formatter.twoCols(
+              "Points Earned:",
+              `+$${parseFloat(saleData.rewardPointsEarned).toFixed(2)}`,
+            ),
+          );
         }
         if (parseFloat(saleData.memberRewardBalance) > 0) {
-          await SunmiModule.printText(formatter.twoCols("Avail Member Credit:", `$${parseFloat(saleData.memberRewardBalance).toFixed(2)}`));
+          await SunmiModule.printText(
+            formatter.twoCols(
+              "Avail Member Credit:",
+              `$${parseFloat(saleData.memberRewardBalance).toFixed(2)}`,
+            ),
+          );
         }
       }
 
@@ -707,7 +938,9 @@ class SunmiPrinterService {
 
       // ============ FOOTER ============
       if (saleData.isCheckout) {
-        await SunmiModule.printText(formatter.center("PLEASE PAY AT THE COUNTER"));
+        await SunmiModule.printText(
+          formatter.center("PLEASE PAY AT THE COUNTER"),
+        );
       } else {
         await SunmiModule.printText(formatter.center("THANK YOU! COME AGAIN!"));
       }
@@ -715,7 +948,11 @@ class SunmiPrinterService {
       await SunmiModule.printText(formatter.center("SMART-CAFE BY UNIPROSG"));
 
       if (companySettings.gstPercentage > 0) {
-        await SunmiModule.printText(formatter.center(`* Prices include ${companySettings.gstPercentage}% GST`));
+        await SunmiModule.printText(
+          formatter.center(
+            `* Prices include ${companySettings.gstPercentage}% GST`,
+          ),
+        );
       }
 
       await SunmiModule.lineWrap(3);
@@ -729,7 +966,11 @@ class SunmiPrinterService {
   }
 
   // ✅ QR Fix: Print a scannable QR code using Sunmi built-in printer
-  static async printQR(qrUrl: string, tableLabel: string, sectionName: string): Promise<boolean> {
+  static async printQR(
+    qrUrl: string,
+    tableLabel: string,
+    sectionName: string,
+  ): Promise<boolean> {
     try {
       if (!SunmiModule) {
         const initialized = await this.init();
@@ -754,8 +995,10 @@ class SunmiPrinterService {
         if (SunmiModule.setFontSize) await SunmiModule.setFontSize(24);
       } catch (_) {}
 
-      if (tableLabel) await SunmiModule.printText(formatter.center(`Table: ${tableLabel}`));
-      if (sectionName) await SunmiModule.printText(formatter.center(sectionName));
+      if (tableLabel)
+        await SunmiModule.printText(formatter.center(`Table: ${tableLabel}`));
+      if (sectionName)
+        await SunmiModule.printText(formatter.center(sectionName));
       await SunmiModule.lineWrap(1);
 
       try {
@@ -778,7 +1021,10 @@ class SunmiPrinterService {
           throw new Error("No native QR method available");
         }
       } catch (nativeQrErr) {
-        console.warn("Native QR method failed, trying image fallback:", nativeQrErr);
+        console.warn(
+          "Native QR method failed, trying image fallback:",
+          nativeQrErr,
+        );
         // Fallback: download QR as bitmap from API and print as image
         try {
           const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(qrUrl)}`;
@@ -806,13 +1052,16 @@ class SunmiPrinterService {
     }
   }
 
-  static async printKOT(data: any, type: "NEW" | "ADDITIONAL" | "REPRINT" | "KDS_PRINT" = "NEW"): Promise<boolean> {
+  static async printKOT(
+    data: any,
+    type: "NEW" | "ADDITIONAL" | "REPRINT" | "KDS_PRINT" = "NEW",
+  ): Promise<boolean> {
     try {
       if (!SunmiModule) {
         const initialized = await this.init();
         if (!initialized) return false;
       }
-      
+
       await SunmiPrinterManager.init();
       const formatter = SunmiPrinterManager.getFormatter();
 
@@ -827,7 +1076,14 @@ class SunmiPrinterService {
         reset: is80mm ? 20 : 24,
       };
 
-      const title = type === "KDS_PRINT" ? "KDS PRINT" : type === "REPRINT" ? "REPRINT" : type === "ADDITIONAL" ? "ADDITIONAL" : "NEW ORDER";
+      const title =
+        type === "KDS_PRINT"
+          ? "KDS PRINT"
+          : type === "REPRINT"
+            ? "REPRINT"
+            : type === "ADDITIONAL"
+              ? "ADDITIONAL"
+              : "NEW ORDER";
       const items = data.items || [];
       const tableNo = data.tableNo || "N/A";
       const orderNo = data.orderNo || data.orderId || "N/A";
@@ -843,30 +1099,48 @@ class SunmiPrinterService {
 
       let displayTable = "";
       if (isTakeaway) {
-        const rawTw = data.takeawayNo || data.orderContext?.takeawayNo || data.context?.takeawayNo;
-        const cleanTw = (rawTw && String(rawTw) !== "undefined" && String(rawTw).trim() !== "")
-          ? String(rawTw).replace(/^TW-?/i, "").trim()
-          : (orderNo && orderNo !== "N/A" ? String(orderNo).slice(-4) : "");
+        const rawTw =
+          data.takeawayNo ||
+          data.orderContext?.takeawayNo ||
+          data.context?.takeawayNo;
+        const cleanTw =
+          rawTw && String(rawTw) !== "undefined" && String(rawTw).trim() !== ""
+            ? String(rawTw).replace(/^TW-?/i, "").trim()
+            : orderNo && orderNo !== "N/A"
+              ? String(orderNo).slice(-4)
+              : "";
         displayTable = cleanTw ? `TAKEAWAY #${cleanTw}` : "TAKEAWAY";
       } else {
-        const cleanTableNo = String(tableNo || "1")
-          .replace(/\s*\(quick serve\)/gi, "")
-          .replace(/^table\s+/gi, "")
-          .trim() || "1";
+        const cleanTableNo =
+          String(tableNo || "1")
+            .replace(/\s*\(quick serve\)/gi, "")
+            .replace(/^table\s+/gi, "")
+            .trim() || "1";
         displayTable = `Table ${cleanTableNo}`;
       }
 
-      const waiter = (typeof rawWaiter === "string") ? rawWaiter.replace(/\s*\(quick serve\)/gi, "").trim() || "Staff" : "Staff";
+      const waiter =
+        typeof rawWaiter === "string"
+          ? rawWaiter.replace(/\s*\(quick serve\)/gi, "").trim() || "Staff"
+          : "Staff";
       const now = new Date();
-      const dateStr = formatToSingaporeDate(now, { day: '2-digit', month: '2-digit' });
-      const timeStr = formatToSingaporeTime(now, { hour: '2-digit', minute: '2-digit', hour12: false });
+      const dateStr = formatToSingaporeDate(now, {
+        day: "2-digit",
+        month: "2-digit",
+      });
+      const timeStr = formatToSingaporeTime(now, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
       const timestamp = `${dateStr} ${timeStr}`;
 
       const setSize = async (size: number) => {
         try {
           if (SunmiModule.setFontSize) await SunmiModule.setFontSize(size);
           else if (SunmiModule.setTextSize) await SunmiModule.setTextSize(size);
-          else if (SunmiModule.updateFontSize) await SunmiModule.updateFontSize(size);
+          else if (SunmiModule.updateFontSize)
+            await SunmiModule.updateFontSize(size);
         } catch (e) {
           console.log("Font size not supported");
         }
@@ -884,7 +1158,9 @@ class SunmiPrinterService {
       // ============ TABLE INFO ============
       await SunmiModule.printText(formatter.doubleDivider("="));
       await setSize(fontSizes.table);
-      await SunmiModule.printText(formatter.left(isTakeaway ? displayTable : `TABLE: ${displayTable}`));
+      await SunmiModule.printText(
+        formatter.left(isTakeaway ? displayTable : `TABLE: ${displayTable}`),
+      );
       await SunmiModule.lineWrap(1);
 
       await setSize(fontSizes.timestamp);
@@ -900,7 +1176,9 @@ class SunmiPrinterService {
         for (let idx = 0; idx < lines.length; idx++) {
           const line = lines[idx];
           if (idx === 0) {
-            await SunmiModule.printText(formatter.left(`[${item.qty || item.quantity || 1}] ${line}`));
+            await SunmiModule.printText(
+              formatter.left(`[${item.qty || item.quantity || 1}] ${line}`),
+            );
           } else {
             await SunmiModule.printText(formatter.left(`    ${line}`));
           }
@@ -913,7 +1191,12 @@ class SunmiPrinterService {
           await SunmiModule.lineWrap(1);
         }
 
-        const isTw = !!(item.isTakeaway || item.IsTakeaway || item.isTakeAway || item.IsTakeAway);
+        const isTw = !!(
+          item.isTakeaway ||
+          item.IsTakeaway ||
+          item.isTakeAway ||
+          item.IsTakeAway
+        );
         if (isTw) {
           await setSize(fontSizes.item);
           try {
@@ -932,7 +1215,9 @@ class SunmiPrinterService {
             if (SunmiModule.setBold) await SunmiModule.setBold(true);
           } catch (_) {}
           for (const mod of item.modifiers) {
-            await SunmiModule.printText(formatter.left(`    + ${mod.ModifierName || mod.name}`));
+            await SunmiModule.printText(
+              formatter.left(`    + ${mod.ModifierName || mod.name}`),
+            );
             await SunmiModule.lineWrap(1);
           }
           try {
@@ -940,21 +1225,32 @@ class SunmiPrinterService {
           } catch (_) {}
         }
 
-        let comboSels = item.comboSelections || item.selectedCombos || item.combos;
-        if (!comboSels || (Array.isArray(comboSels) && comboSels.length === 0)) {
-          const rawCombo = item.ComboDetailsJSON || item.comboDetailsJSON || item.ComboDetails || item.comboDetails;
+        let comboSels =
+          item.comboSelections || item.selectedCombos || item.combos;
+        if (
+          !comboSels ||
+          (Array.isArray(comboSels) && comboSels.length === 0)
+        ) {
+          const rawCombo =
+            item.ComboDetailsJSON ||
+            item.comboDetailsJSON ||
+            item.ComboDetails ||
+            item.comboDetails;
           if (rawCombo) {
-            if (typeof rawCombo === 'string') {
+            if (typeof rawCombo === "string") {
               try {
                 const parsed = JSON.parse(rawCombo);
-                comboSels = Array.isArray(parsed) ? parsed : (parsed.groups || parsed.items || parsed.selections || []);
+                comboSels = Array.isArray(parsed)
+                  ? parsed
+                  : parsed.groups || parsed.items || parsed.selections || [];
               } catch (e) {
                 comboSels = [];
               }
             } else if (Array.isArray(rawCombo)) {
               comboSels = rawCombo;
-            } else if (typeof rawCombo === 'object') {
-              comboSels = rawCombo.groups || rawCombo.items || rawCombo.selections || [];
+            } else if (typeof rawCombo === "object") {
+              comboSels =
+                rawCombo.groups || rawCombo.items || rawCombo.selections || [];
             }
           }
         }
@@ -962,12 +1258,23 @@ class SunmiPrinterService {
         if (Array.isArray(comboSels) && comboSels.length > 0) {
           await setSize(fontSizes.modifier);
           for (const g of comboSels) {
-            const choices = g.items || g.dishes || g.selections || g.selectedDishes || (Array.isArray(g) ? g : (g.name || g.DishName || g.itemName ? [g] : []));
+            const choices =
+              g.items ||
+              g.dishes ||
+              g.selections ||
+              g.selectedDishes ||
+              (Array.isArray(g)
+                ? g
+                : g.name || g.DishName || g.itemName
+                  ? [g]
+                  : []);
             if (Array.isArray(choices)) {
               for (const opt of choices) {
                 const optName = opt.name || opt.DishName || opt.itemName || "";
                 if (optName) {
-                  await SunmiModule.printText(formatter.left(`    - ${optName}`));
+                  await SunmiModule.printText(
+                    formatter.left(`    - ${optName}`),
+                  );
                   await SunmiModule.lineWrap(1);
                 }
               }
@@ -975,7 +1282,8 @@ class SunmiPrinterService {
           }
         }
 
-        const noteText = item.note || item.notes || item.Remarks || item.remarks;
+        const noteText =
+          item.note || item.notes || item.Remarks || item.remarks;
         if (noteText) {
           await setSize(fontSizes.note);
           await SunmiModule.printText(formatter.left(`  * NOTE: ${noteText}`));
