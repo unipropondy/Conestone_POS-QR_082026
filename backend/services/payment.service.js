@@ -358,6 +358,8 @@ if (!gatewayResponse.success) {
       }
 
       const legacyReq = new sql.Request(transaction);
+      const safeRefNo = (gatewayReferenceNo || referenceNo) ? String(gatewayReferenceNo || referenceNo).slice(0, 100) : null;
+      const safeRemarks = String(payModeName + (gatewayResponse ? ' (Gateway)' : '')).slice(0, 150);
 
       await legacyReq
         .input("RestaurantBillId", sql.UniqueIdentifier, toGuidOrNull(referenceId))
@@ -366,8 +368,8 @@ if (!gatewayResponse.success) {
         .input("PaymentType", sql.Int, 1)
         .input("Paymode", sql.Int, payModeId)
         .input("Amount", sql.Decimal(18, 2), amount)
-        .input("ReferenceNo", sql.VarChar(100), gatewayReferenceNo || referenceNo)
-        .input("Remarks", sql.VarChar(500), payModeName + (gatewayResponse ? ' (Gateway)' : ''))
+        .input("ReferenceNo", sql.VarChar(100), safeRefNo)
+        .input("Remarks", sql.VarChar(150), safeRemarks)
         .input("BusinessUnitId", sql.UniqueIdentifier, toGuidOrNull(businessUnitId))
         .input("CreatedBy", sql.UniqueIdentifier, toGuidOrNull(cashierId))
         .input("startDate", sql.Date, resolvedStartDate)
@@ -401,14 +403,15 @@ if (!gatewayResponse.success) {
       // 5️⃣ Update Settlement tables
       // ============================================================
       const settReq = new sql.Request(transaction);
+      const safeSettPayMode = String(payModeName).slice(0, 20);
       settReq
         .input("SettlementID", sql.UniqueIdentifier, referenceId)
-        .input("PayMode", sql.VarChar(50), payModeName)
+        .input("PayMode", sql.VarChar(20), safeSettPayMode)
         .input("SysAmount", sql.Money, amount)
         .input("ManualAmount", sql.Money, amount)
         .input("AmountDiff", sql.Money, 0)
         .input("ReceiptCount", sql.Numeric(18, 0), receiptCount)
-        .input("GatewayReference", sql.NVarChar(100), gatewayReferenceNo);
+        .input("GatewayReference", sql.NVarChar(100), gatewayReferenceNo ? String(gatewayReferenceNo).slice(0, 100) : null);
 
       let settlementSql = `
         INSERT INTO SettlementTotalSales (

@@ -3458,8 +3458,8 @@ router.post("/save", async (req, res) => {
               .input("PaymentType", sql.Int, 1)
               .input("Paymode", sql.Int, paymodePosition)
               .input("Amount", sql.Decimal(18, 2), totalAmount || 0)
-              .input("ReferenceNumber", sql.VarChar(100), null)
-              .input("Remarks", sql.VarChar(500), paymentMethod || "")
+              .input("ReferenceNumber", sql.VarChar(100), (req.body.referenceNo || req.body.gatewayReferenceNo) ? String(req.body.referenceNo || req.body.gatewayReferenceNo).slice(0, 100) : null)
+              .input("Remarks", sql.VarChar(150), String(paymentMethod || "").slice(0, 150))
               .input(
                 "BusinessUnitId",
                 sql.UniqueIdentifier,

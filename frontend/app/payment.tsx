@@ -461,7 +461,7 @@ export default function PaymentScreen() {
       showToast({
         type: "success",
         message: "✅ Payment Successful",
-        subtitle: `${currencySymbol}${totalAmt.toFixed(2)} paid via ${methodName}`,
+        subtitle: `${currencySymbol}${totalAmt.toFixed(2)} paid via ${methodName} — finalizing settlement...`,
       });
 
       const execFn = executeFinalPaymentRef.current || executeFinalPayment;
@@ -1558,6 +1558,27 @@ export default function PaymentScreen() {
 
     // ✅ YEAHPAY - Direct terminal call (ONLY for "Yeahpay Paynow" / "Yeahpay Card")
     if (isYeahPay && total > 0 && cacheKey) {
+      const existingPaidSession = context?.tableId
+        ? useTerminalPaymentStore.getState().sessions[String(context.tableId)]
+        : undefined;
+      if (
+        existingPaidSession &&
+        !existingPaidSession.isSplit &&
+        existingPaidSession.status === "success" &&
+        Math.abs((existingPaidSession.total || 0) - total) < 0.01
+      ) {
+        handleTerminalPaymentSuccess(
+          existingPaidSession.method || method,
+          existingPaidSession.total || total,
+          existingPaidSession.message,
+          {
+            bizOrderId: existingPaidSession.bizOrderId,
+            referenceNo: existingPaidSession.referenceNo,
+          },
+        );
+        return;
+      }
+
       setPaymentStatus("processing");
       setPaymentMessage("Processing payment...");
       setProcessing(true);
