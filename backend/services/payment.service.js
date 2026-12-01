@@ -3,6 +3,7 @@
 const sql = require("mssql");
 const config = require('../config');
 const YeahPayService = require('./yeahpay.service');
+const { verifyAndConsumeInTransaction } = require('./yeahpayTransactionStore');
 
 const toGuidOrNull = (value) => {
   if (!value) return null;
@@ -22,6 +23,7 @@ async function processSplitPayments({
   businessUnitId = null,
   cashierId = null,
   orderId = null,
+  tableId = null,
   now = new Date(),
   receiptCount = 0,
   startDate = undefined   // Optional override: pass original start_date so Settlement screen stays correct after change-payment
@@ -210,13 +212,29 @@ if (!gatewayResponse.success) {
 
         throw apiError;
       }
-      if (_terminalAlreadyDone) {
-        console.log(`✅ [YEAHPAY] Terminal already processed for ${payModeName} — skipping duplicate API call, saving to DB only.`);
-      } else {
-        console.log(`ℹ️ [YEAHPAY] NOT enabled for ${payModeName}`);
-        console.log(`   YeahPayEnabled: ${dbPaymode.YeahPayEnabled}`);
-        console.log(`   DeviceSN: ${dbPaymode.DeviceSN || 'NULL'}`);
+    } else if (dbPaymode.YeahPayEnabled && _terminalAlreadyDone) {
+      // 🛡️ SAFETY REQUIREMENT: Never trust frontend isTerminalAlreadyProcessed alone.
+      // Verify the actual YeahPay terminal transaction in YeahPayTransactions before settling.
+      const verification = await verifyAndConsumeInTransaction(transaction, {
+        bizOrderId: payment.bizOrderId || null,
+        referenceNo: referenceNo,
+        tableId: tableId || null,
+        orderId: orderId || null,
+        settlementId: referenceType === 'BILL' ? referenceId : null,
+        amount
+      });
+      if (!verification.verified) {
+        console.error(`🛑 [YEAHPAY VERIFY FAILED] ${payModeName}: ${verification.reason}`);
+        throw new Error(verification.reason || `Could not verify ${payModeName} terminal transaction.`);
       }
+      gatewayReferenceNo = verification.gatewayReferenceNo || referenceNo || verification.bizOrderId;
+      console.log(`✅ [YEAHPAY] Verified pre-processed terminal payment for ${payModeName}. Ref: ${gatewayReferenceNo}`);
+    } else if (_terminalAlreadyDone) {
+      console.log(`✅ [YEAHPAY] Terminal already processed for ${payModeName} — saving to DB.`);
+    } else {
+      console.log(`ℹ️ [YEAHPAY] NOT enabled for ${payModeName}`);
+      console.log(`   YeahPayEnabled: ${dbPaymode.YeahPayEnabled}`);
+      console.log(`   DeviceSN: ${dbPaymode.DeviceSN || 'NULL'}`);
     }
 
     // ============================================================

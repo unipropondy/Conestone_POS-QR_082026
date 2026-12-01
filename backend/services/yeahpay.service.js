@@ -48,53 +48,146 @@ Mgo5r6wk1g3/psKWDtPmVOw5
         this.syncUrl = 'https://business.yeahpay.sg/acceptance/acceptance-mis-pos/sync';
     }
 
-    async processPayNowPayment({ amount, deviceSn, salt, appId }) {
+    async processPayNowPayment({ amount, deviceSn, salt, appId, bizOrderId }) {
+        const resolvedBizOrderId = bizOrderId || `PAYNOW${Date.now()}${Math.random().toString(36).substr(2, 8)}`;
         console.log('🔵 processPayNowPayment called');
         console.log('   Amount:', amount);
         console.log('   DeviceSN:', deviceSn);
         console.log('   Salt:', salt ? 'Yes' : 'No');
         console.log('   AppId:', appId);
+        console.log('   BizOrderId:', resolvedBizOrderId);
         
         const requestData = {
             paymentRequest: {
                 amount: amount.toString(),
-                bizOrderId: `PAYNOW${Date.now()}${Math.random().toString(36).substr(2, 8)}`
+                bizOrderId: resolvedBizOrderId
             }
         };
         
-        return await this.sendRequest({
+        const res = await this.sendRequest({
             action: 'TRADE.QRCODE.PayNowPay',
             data: requestData,
             deviceSn, 
             salt, 
             appId
         });
+        return {
+            ...res,
+            bizOrderId: resolvedBizOrderId,
+            referenceNo: res.referenceNo || this.extractReferenceNo(res.data, resolvedBizOrderId)
+        };
     }
 
-    async processCardPayment({ amount, deviceSn, salt, appId }) {
+    async processCardPayment({ amount, deviceSn, salt, appId, bizOrderId }) {
+        const resolvedBizOrderId = bizOrderId || `CARD${Date.now()}${Math.random().toString(36).substr(2, 8)}`;
         console.log('🔵 processCardPayment called');
         console.log('   Amount:', amount);
         console.log('   DeviceSN:', deviceSn);
         console.log('   Salt:', salt ? 'Yes' : 'No');
         console.log('   AppId:', appId);
+        console.log('   BizOrderId:', resolvedBizOrderId);
         
         const requestData = {
             paymentRequest: {
                 amount: amount.toString(),
-                bizOrderId: `CARD${Date.now()}${Math.random().toString(36).substr(2, 8)}`
+                bizOrderId: resolvedBizOrderId
             }
         };
         
-        return await this.sendRequest({
+        const res = await this.sendRequest({
             action: 'TRADE.CARD.CONSUME',
             data: requestData,
             deviceSn, 
             salt, 
             appId
         });
+        return {
+            ...res,
+            bizOrderId: resolvedBizOrderId,
+            referenceNo: res.referenceNo || this.extractReferenceNo(res.data, resolvedBizOrderId)
+        };
     }
 
-    async sendRequest({ action, data, deviceSn, salt, appId }) {
+    /**
+     * Query YeahPay server for the actual status of an existing transaction by bizOrderId.
+     */
+    async queryTransaction({ bizOrderId, deviceSn, salt, appId }) {
+        if (!bizOrderId || !deviceSn || !salt) {
+            return { success: false, code: -1, status: 'UNKNOWN', msg: 'Missing bizOrderId, deviceSn, or salt' };
+        }
+
+        let res = await this.sendRequest({
+            action: 'TRADE.ORDER.QUERY',
+            data: { queryRequest: { bizOrderId } },
+            deviceSn,
+            salt,
+            appId,
+            timeout: 20000
+        });
+
+        // Fallback if gateway expects TRADE.QUERY with top-level bizOrderId
+        if (!res.success && (res.code === -1001 || (res.msg && /action|method|not found|unsupported/i.test(res.msg)))) {
+            res = await this.sendRequest({
+                action: 'TRADE.QUERY',
+                data: { bizOrderId },
+                deviceSn,
+                salt,
+                appId,
+                timeout: 20000
+            });
+        }
+
+        const parsed = res.data || {};
+        const tradeInfo = parsed.tradeCardResponse || parsed.tradeScanPaymentResponse || parsed.queryResponse || parsed;
+        const rawState = String(
+            tradeInfo.tradeState || tradeInfo.orderStatus || tradeInfo.status || parsed.tradeState || ''
+        ).toUpperCase();
+
+        let status = 'FAILED';
+        let isSuccess = false;
+        if (
+            res.code === 0 &&
+            (!rawState || ['SUCCESS', 'PAID', 'COMPLETED', 'SETTLED', '0', 'TRADE_SUCCESS'].includes(rawState))
+        ) {
+            status = 'SUCCESS';
+            isSuccess = true;
+        } else if (['PROCESSING', 'PENDING', 'PAYING', 'WAIT_BUYER_PAY', 'NOTPAY', 'USERPAYING'].includes(rawState)) {
+            status = 'PENDING';
+        } else if (res.code === -1027 || ['CANCELLED', 'CANCELED', 'CLOSED', 'REVOKED'].includes(rawState)) {
+            status = 'CANCELLED';
+        }
+
+        return {
+            success: isSuccess,
+            code: res.code,
+            status,
+            msg: res.msg,
+            bizOrderId,
+            referenceNo: this.extractReferenceNo(parsed, bizOrderId),
+            data: parsed
+        };
+    }
+
+    extractReferenceNo(parsed, fallbackBizOrderId = null) {
+        if (!parsed || typeof parsed !== 'object') return fallbackBizOrderId;
+        return (
+            parsed.tradeCardResponse?.referenceNo ||
+            parsed.tradeCardResponse?.txnId ||
+            parsed.tradeCardResponse?.traceNo ||
+            parsed.tradeScanPaymentResponse?.orderId ||
+            parsed.tradeScanPaymentResponse?.txnId ||
+            parsed.tradeScanPaymentResponse?.referenceNo ||
+            parsed.queryResponse?.referenceNo ||
+            parsed.queryResponse?.orderId ||
+            parsed.referenceNo ||
+            parsed.txnId ||
+            parsed.orderId ||
+            fallbackBizOrderId ||
+            null
+        );
+    }
+
+    async sendRequest({ action, data, deviceSn, salt, appId, timeout = 160000 }) {
         console.log(`[YeahPay] Sending ${action} for device ${deviceSn}`);
         
         const aesKey = crypto.randomBytes(16);
@@ -143,7 +236,7 @@ Mgo5r6wk1g3/psKWDtPmVOw5
             console.log('Sending to YeahPay...');
             const response = await axios.post(this.syncUrl, requestBody, {
                 headers: { 'Content-Type': 'application/json', 'appId': appId },
-                timeout: 160000
+                timeout
             });
             console.log('Response received');
             
@@ -164,6 +257,7 @@ Mgo5r6wk1g3/psKWDtPmVOw5
                 success: parsed.code === 0, 
                 code: parsed.code, 
                 msg: parsed.msg, 
+                referenceNo: this.extractReferenceNo(parsed, null),
                 data: parsed 
             };
         } catch (error) {

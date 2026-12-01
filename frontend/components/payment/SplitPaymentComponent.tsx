@@ -645,35 +645,90 @@ const handleGenerateQR = async (row: SplitPaymentRow) => {
     }
 
     // Endpoint: "Yeahpay Card" → card-payment, "Yeahpay Paynow" → paynow-payment
-    const endpoint = isYeahPayCard(row.payMode)
+    const isCardMode = isYeahPayCard(row.payMode);
+    const endpoint = isCardMode
       ? '/api/yeahpay/card-payment'
       : '/api/yeahpay/paynow-payment';
+    const bizOrderId =
+      (row as any).bizOrderId ||
+      `${isCardMode ? 'CARD' : 'PAYNOW'}${Date.now()}${Math.random().toString(36).substring(2, 10)}`;
 
-    const response = await fetch(`${API_URL}${endpoint}`, {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        ...(useAuthStore.getState().token ? { 'Authorization': `Bearer ${useAuthStore.getState().token}` } : {}),
-      },
-      body: JSON.stringify({
-        amount: amt,
-        deviceSn: deviceSn,
-        salt: salt || '',
-        tableId: tableId || '',
-        isSplit: true,
-        splitRowId: row.id
-      })
-    });
+    let result: any;
+    try {
+      const response = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          ...(useAuthStore.getState().token ? { 'Authorization': `Bearer ${useAuthStore.getState().token}` } : {}),
+        },
+        body: JSON.stringify({
+          amount: amt,
+          deviceSn: deviceSn,
+          salt: salt || '',
+          tableId: tableId || '',
+          orderId: context?.orderId || '',
+          bizOrderId,
+          isSplit: true,
+          splitRowId: row.id
+        })
+      });
 
-    const result = await response.json();
+      if (!response.ok && (response.status === 502 || response.status === 503 || response.status === 504)) {
+        result = null;
+      } else {
+        result = await response.json();
+      }
+    } catch {
+      result = null;
+    }
+
+    if (!result || result.inProgress || result.code === -1009) {
+      const targetId = result?.bizOrderId || bizOrderId;
+      for (let attempt = 0; attempt < 36; attempt++) {
+        await new Promise((r) => setTimeout(r, 2500));
+        try {
+          const qs = new URLSearchParams({ bizOrderId: targetId });
+          if (tableId) qs.set('tableId', tableId);
+          qs.set('amount', amt.toFixed(2));
+          const statusRes = await fetch(`${API_URL}/api/yeahpay/status?${qs.toString()}`);
+          if (!statusRes.ok) continue;
+          const statusData = await statusRes.json();
+          if (statusData.status === 'SUCCESS') {
+            result = {
+              success: true,
+              code: 0,
+              msg: statusData.msg || 'Payment verified',
+              bizOrderId: statusData.bizOrderId || targetId,
+              referenceNo: statusData.referenceNo || statusData.bizOrderId || targetId,
+            };
+            break;
+          }
+          if (statusData.status === 'CANCELLED') {
+            result = { success: false, code: -1027, msg: statusData.msg || 'Transaction cancelled on terminal' };
+            break;
+          }
+          if (statusData.status === 'FAILED') {
+            result = { success: false, code: statusData.code || -1, msg: statusData.msg || 'Payment declined' };
+            break;
+          }
+        } catch {
+          // continue polling
+        }
+      }
+      if (!result) {
+        result = { success: false, code: -1008, msg: 'Connection lost while waiting for terminal' };
+      }
+    }
+
     console.log('✅ [SplitPayment] Terminal response:', result);
 
     const responseCode = result.code;
-    const isCardMode = isYeahPayCard(row.payMode);
     const ctx = useOrderContextStore.getState().currentOrder;
     const tblId = ctx?.tableId?.toString();
 
     if (result.success || responseCode === 0) {
+      const resolvedBizOrderId = result.bizOrderId || bizOrderId;
+      const resolvedRefNo = result.referenceNo || resolvedBizOrderId;
       if (tblId && ongoingSplitSessions[tblId]) {
         ongoingSplitSessions[tblId].status = "success";
         ongoingSplitSessions[tblId].onUpdate?.("success");
@@ -686,6 +741,8 @@ const handleGenerateQR = async (row: SplitPaymentRow) => {
             ? {
                 ...r,
                 status: 'Paid',
+                referenceNo: resolvedRefNo,
+                bizOrderId: resolvedBizOrderId,
                 terminalStatus: 'success',
                 terminalMsg: `✅ Paid successfully via terminal`
               }
@@ -832,11 +889,12 @@ const handleGenerateQR = async (row: SplitPaymentRow) => {
     }
 
 
-    const finalPayments = rows.map((r) => ({
+    const finalPayments = rows.map((r: any) => ({
       payModeId: r.payModeId,
       payMode: r.payMode,
       amount: parseFloat(r.amount) || 0,
       referenceNo: r.referenceNo || undefined,
+      ...(r.bizOrderId ? { bizOrderId: r.bizOrderId } : {}),
     }));
 
     onComplete(finalPayments, undefined);

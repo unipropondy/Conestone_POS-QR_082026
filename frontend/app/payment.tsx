@@ -160,6 +160,8 @@ const ongoingPayments: Record<
     message: string;
     method: string;
     total: number;
+    bizOrderId?: string;
+    referenceNo?: string;
     promise: Promise<any>;
     onUpdate?: (
       status: "idle" | "processing" | "success" | "cancelled" | "failed",
@@ -308,7 +310,7 @@ export default function PaymentScreen() {
   const [collectionAmount, setCollectionAmount] = useState("");
   const [processing, setProcessing] = useState(false);
   const [checkoutSessionId, setCheckoutSessionId] = useState("");
-  const cacheKey = (context?.tableId || displayOrderId || "").toString();
+  const cacheKey = (context?.tableId || displayOrderId || checkoutSessionId || "DIRECT").toString();
 
   // --- YEAPAY TERMINAL ZUSTAND STORE SUBSCRIPTION & RECOVERY ---
   const terminalSession = useTerminalPaymentStore((s) =>
@@ -374,6 +376,10 @@ export default function PaymentScreen() {
             terminalSession.method || method,
             terminalSession.total || total,
             terminalSession.message,
+            {
+              bizOrderId: terminalSession.bizOrderId,
+              referenceNo: terminalSession.referenceNo,
+            },
           );
         }
       } else if (terminalSession.status === "cancelled") {
@@ -428,7 +434,12 @@ export default function PaymentScreen() {
   const twScRate = (settingsStore.twServiceChargePercentage || 0) / 100;
 
   const handleTerminalPaymentSuccess = React.useCallback(
-    (methodName: string, totalAmt: number, msg?: string) => {
+    (
+      methodName: string,
+      totalAmt: number,
+      msg?: string,
+      terminalMeta?: { bizOrderId?: string; referenceNo?: string },
+    ) => {
       const lockKey = (
         context?.tableId ||
         displayOrderId ||
@@ -453,18 +464,13 @@ export default function PaymentScreen() {
         subtitle: `${currencySymbol}${totalAmt.toFixed(2)} paid via ${methodName}`,
       });
 
-      if (context?.tableId) {
-        const tblIdStr = String(context.tableId);
-        useTerminalPaymentStore.getState().clearSession(tblIdStr);
-        useTableNavigationStore.getState().clearTableLastScreen(tblIdStr);
-        useTableNavigationStore.getState().clearSelectedMethod(tblIdStr);
-      }
-      if (cacheKey) {
-        delete ongoingPayments[cacheKey];
-      }
-
       const execFn = executeFinalPaymentRef.current || executeFinalPayment;
-      execFn(undefined, undefined, undefined, true).catch((err: any) => {
+      execFn(undefined, undefined, undefined, true, {
+        payMode: methodName,
+        amount: totalAmt,
+        bizOrderId: terminalMeta?.bizOrderId,
+        referenceNo: terminalMeta?.referenceNo,
+      }).catch((err: any) => {
         console.error("❌ executeFinalPayment error:", err);
         globalTerminalFinalizationLocks.delete(lockKey);
         delete finalizationLockRef.current[lockKey];
@@ -476,6 +482,57 @@ export default function PaymentScreen() {
   useEffect(() => {
     executeFinalPaymentRef.current = executeFinalPayment;
   });
+
+  // 🔄 Reconcile YeahPay terminal status on screen focus (recovers from page reload, timeout, or missed socket)
+  useEffect(() => {
+    if (!isFocused || isLedgerCollection) return;
+    const tblId = context?.tableId ? String(context.tableId) : "";
+    const ordId = displayOrderId ? String(displayOrderId) : "";
+    if (!tblId && !ordId) return;
+
+    const existingSession = tblId
+      ? useTerminalPaymentStore.getState().sessions[tblId]
+      : undefined;
+    if (existingSession?.isSplit) return;
+
+    const lockKey = (tblId || ordId || "MAIN_PAYMENT_LOCK").toString();
+    if (globalTerminalFinalizationLocks.has(lockKey) || finalizationLockRef.current[lockKey]) {
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const qs = new URLSearchParams();
+        if (existingSession?.bizOrderId) qs.set("bizOrderId", existingSession.bizOrderId);
+        if (tblId) qs.set("tableId", tblId);
+        if (ordId) qs.set("orderId", ordId);
+        const res = await fetch(`${API_URL}/api/yeahpay/status?${qs.toString()}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (data.status === "SUCCESS" && !data.isSettled) {
+          const recoveredMethod = data.payMode || existingSession?.method || "YEAHPAY CARD";
+          const recoveredAmount = Number(data.amount) || existingSession?.total || total;
+          const msg = `✅ ${currencySymbol}${recoveredAmount.toFixed(2)} paid successfully via ${recoveredMethod}`;
+          setMethod(recoveredMethod);
+          setPaymentStatus("success");
+          setPaymentMessage(msg);
+          handleTerminalPaymentSuccess(recoveredMethod, recoveredAmount, msg, {
+            bizOrderId: data.bizOrderId,
+            referenceNo: data.referenceNo || data.bizOrderId,
+          });
+        }
+      } catch (err) {
+        // Silent — normal when no pending YeahPay transaction exists
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isFocused, context?.tableId, displayOrderId, isLedgerCollection]);
 
   useEffect(() => {
     if (isFocused) {
@@ -1532,25 +1589,94 @@ export default function PaymentScreen() {
         ? "/api/yeahpay/card-payment"
         : "/api/yeahpay/paynow-payment";
 
+      const existingBizOrderId = context?.tableId
+        ? useTerminalPaymentStore.getState().sessions[String(context.tableId)]?.bizOrderId
+        : ongoingPayments[cacheKey]?.bizOrderId;
+      const bizOrderId =
+        existingBizOrderId ||
+        `${isYeahPayCardMode ? "CARD" : "PAYNOW"}${Date.now()}${Math.random().toString(36).substring(2, 10)}`;
+
+      const pollYeahPayUntilResolved = async (
+        targetBizOrderId: string,
+        maxAttempts = 36,
+      ): Promise<any> => {
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          await new Promise((r) => setTimeout(r, 2500));
+          try {
+            const qs = new URLSearchParams({ bizOrderId: targetBizOrderId });
+            if (context?.tableId) qs.set("tableId", String(context.tableId));
+            if (displayOrderId) qs.set("orderId", String(displayOrderId));
+            qs.set("amount", total.toFixed(2));
+
+            const statusRes = await fetch(`${API_URL}/api/yeahpay/status?${qs.toString()}`);
+            if (!statusRes.ok) continue;
+            const statusData = await statusRes.json();
+            if (statusData.status === "SUCCESS") {
+              return {
+                success: true,
+                code: 0,
+                msg: statusData.msg || "Payment verified",
+                bizOrderId: statusData.bizOrderId || targetBizOrderId,
+                referenceNo: statusData.referenceNo || statusData.bizOrderId || targetBizOrderId,
+              };
+            }
+            if (statusData.status === "CANCELLED") {
+              return { success: false, code: -1027, msg: statusData.msg || "Transaction cancelled on terminal" };
+            }
+            if (statusData.status === "FAILED") {
+              return { success: false, code: statusData.code || -1, msg: statusData.msg || "Payment declined" };
+            }
+          } catch {
+            // Keep polling until maxAttempts
+          }
+        }
+        return {
+          success: false,
+          code: -1008,
+          pendingReconciliation: true,
+          bizOrderId: targetBizOrderId,
+          msg: "Connection lost while waiting for terminal. Please verify on terminal before retrying.",
+        };
+      };
+
       const fetchPromise = (async () => {
         try {
-          const response = await fetch(`${API_URL}${endpoint}`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(useAuthStore.getState().token
-                ? { Authorization: `Bearer ${useAuthStore.getState().token}` }
-                : {}),
-            },
-            body: JSON.stringify({
-              amount: total,
-              deviceSn: deviceSn,
-              salt: salt || "",
-              tableId: context?.tableId || "",
-            }),
-          });
+          let result: any;
+          try {
+            const response = await fetch(`${API_URL}${endpoint}`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(useAuthStore.getState().token
+                  ? { Authorization: `Bearer ${useAuthStore.getState().token}` }
+                  : {}),
+              },
+              body: JSON.stringify({
+                amount: total,
+                deviceSn: deviceSn,
+                salt: salt || "",
+                tableId: context?.tableId || "",
+                orderId: displayOrderId || activeOrder?.orderId || "",
+                bizOrderId,
+              }),
+            });
 
-          const result = await response.json();
+            if (!response.ok && (response.status === 502 || response.status === 503 || response.status === 504)) {
+              setPaymentMessage("Verifying payment status with terminal...");
+              result = await pollYeahPayUntilResolved(bizOrderId);
+            } else {
+              result = await response.json();
+              if (result?.inProgress || result?.code === -1009) {
+                setPaymentMessage("Payment in progress on terminal. Verifying status...");
+                result = await pollYeahPayUntilResolved(result.bizOrderId || bizOrderId);
+              }
+            }
+          } catch (netErr: any) {
+            console.warn("⚠️ [MainPayment] Terminal HTTP error/timeout, reconciling via /status:", netErr?.message);
+            setPaymentMessage("Connection interrupted — verifying payment status...");
+            result = await pollYeahPayUntilResolved(bizOrderId);
+          }
+
           console.log("✅ [MainPayment] Terminal response:", result);
           const responseCode = result.code;
           let status: "success" | "cancelled" | "failed" = "failed";
@@ -1564,26 +1690,47 @@ export default function PaymentScreen() {
             message = `❌ Transaction cancelled on terminal`;
           } else if (responseCode === -1028 || responseCode === -1008) {
             status = "failed";
-            message = `⏰ Transaction timeout`;
+            message = result.pendingReconciliation
+              ? `⏰ ${result.msg}`
+              : `⏰ Transaction timeout`;
           } else {
             status = "failed";
             message = `❌ ${result.msg || result.error || "Payment declined"}`;
           }
 
+          const resolvedBizOrderId = result.bizOrderId || bizOrderId;
+          const resolvedRefNo = result.referenceNo || resolvedBizOrderId;
+
           if (ongoingPayments[cacheKey]) {
             ongoingPayments[cacheKey].status = status;
             ongoingPayments[cacheKey].message = message;
+            ongoingPayments[cacheKey].bizOrderId = resolvedBizOrderId;
+            ongoingPayments[cacheKey].referenceNo = resolvedRefNo;
           }
 
           if (context?.tableId) {
             useTerminalPaymentStore
               .getState()
-              .updateSession(context.tableId, { status, message }, false);
+              .updateSession(
+                context.tableId,
+                {
+                  status,
+                  message,
+                  bizOrderId: resolvedBizOrderId,
+                  referenceNo: resolvedRefNo,
+                },
+                false,
+              );
           }
 
           if (status === "success") {
-            handleTerminalPaymentSuccess(method, total, message);
+            handleTerminalPaymentSuccess(method, total, message, {
+              bizOrderId: resolvedBizOrderId,
+              referenceNo: resolvedRefNo,
+            });
           } else if (status === "cancelled") {
+            setProcessing(false);
+            setPaymentStatus("cancelled");
             setPaymentMessage(message);
             Alert.alert(
               "❌ Transaction Cancelled",
@@ -1603,12 +1750,14 @@ export default function PaymentScreen() {
               "❌ Payment Failed",
               message || "Failed to connect to terminal",
             );
-            if (context?.tableId) {
-              useTerminalPaymentStore
-                .getState()
-                .clearSession(String(context.tableId));
+            if (!result.pendingReconciliation) {
+              if (context?.tableId) {
+                useTerminalPaymentStore
+                  .getState()
+                  .clearSession(String(context.tableId));
+              }
+              delete ongoingPayments[cacheKey];
             }
-            delete ongoingPayments[cacheKey];
           }
           return result;
         } catch (error: any) {
@@ -1640,6 +1789,7 @@ export default function PaymentScreen() {
         message: "Processing payment...",
         method: method,
         total: total,
+        bizOrderId,
         promise: fetchPromise,
       };
 
@@ -1651,6 +1801,7 @@ export default function PaymentScreen() {
           message: "Processing payment...",
           method: method,
           total: total,
+          bizOrderId,
         });
       }
 
@@ -1767,10 +1918,17 @@ export default function PaymentScreen() {
       payModeId: number;
       amount: number;
       referenceNo?: string;
+      bizOrderId?: string;
     }>,
     memberOverride?: any,
     focAmount?: number,
     bypassProcessingCheck?: boolean,
+    terminalOverride?: {
+      payMode: string;
+      amount: number;
+      bizOrderId?: string;
+      referenceNo?: string;
+    },
   ) => {
     executeFinalPaymentRef.current = executeFinalPayment;
     if (processing && !bypassProcessingCheck) return;
@@ -1832,7 +1990,7 @@ export default function PaymentScreen() {
                 : paidNum
               ).toFixed(2),
               change: (payments && payments.length > 0 ? 0 : change).toFixed(2),
-              method: payments && payments.length > 0 ? "SPLIT" : method.trim(),
+              method: payments && payments.length > 0 ? "SPLIT" : effectiveMethod.trim(),
               payments: payments ? JSON.stringify(payments) : "[]",
               orderId:
                 result.settlementId ||
@@ -1879,8 +2037,11 @@ export default function PaymentScreen() {
     const effectiveFocAmount = 0;
     const effectiveDiscountAmount = discountAmount + payItemDiscount;
 
+    const effectiveMethod = terminalOverride?.payMode || method;
     const selectedMode = paymentMethods.find(
-      (x) => x.payMode.toUpperCase().trim() === method.toUpperCase().trim(),
+      (x) =>
+        x.payMode.toUpperCase().trim() === effectiveMethod.toUpperCase().trim() ||
+        pmNormalize(x.payMode) === pmNormalize(effectiveMethod),
     );
     const payModeId = selectedMode ? selectedMode.position || 1 : 1;
 
@@ -1893,18 +2054,25 @@ export default function PaymentScreen() {
     let finalTotalAmount = total;
 
     if (payments && payments.length > 0) {
-      finalPayments = payments.map((p) => ({
-        payModeId: p.payModeId,
-        payMode:
+      finalPayments = payments.map((p) => {
+        const pmName =
           (p as any).payMode ||
           paymentMethods.find((x) => x.position === p.payModeId)?.payMode ||
-          "CASH",
-        amount: p.amount,
-        referenceNo: p.referenceNo || "",
-      }));
+          "CASH";
+        const pmNorm = pmName.trim().toUpperCase();
+        const isYpRow = pmNorm === "YEAHPAY PAYNOW" || pmNorm === "YEAHPAY CARD";
+        return {
+          payModeId: p.payModeId,
+          payMode: pmName,
+          amount: p.amount,
+          referenceNo: p.referenceNo || "",
+          ...(p.bizOrderId ? { bizOrderId: p.bizOrderId } : {}),
+          ...(isYpRow ? { isTerminalAlreadyProcessed: true } : {}),
+        };
+      });
       finalTotalAmount = payments.reduce((sum, p) => sum + p.amount, 0);
     } else {
-      if (method.trim().toUpperCase() === "FOC") {
+      if (effectiveMethod.trim().toUpperCase() === "FOC") {
         const originalTaxableAmount =
           subtotal + serviceChargeAmt + currentTakeawayCharge;
         const originalTax = originalTaxableAmount * gstRate;
@@ -1934,18 +2102,20 @@ export default function PaymentScreen() {
             referenceNo: "",
           });
         }
-        // YeahPay: terminal was already called directly, mark as pre-processed
-        const _mNorm = method.trim().toUpperCase();
+        // YeahPay: terminal was already called directly, mark as pre-processed with verified reference
+        const _mNorm = effectiveMethod.trim().toUpperCase();
         const _isYeahPayFinal =
           _mNorm === "YEAHPAY PAYNOW" || _mNorm === "YEAHPAY CARD";
+        const resolvedAmt = terminalOverride?.amount || total;
         finalPayments.push({
           payModeId,
-          payMode: method,
-          amount: total,
-          referenceNo: "",
+          payMode: effectiveMethod,
+          amount: resolvedAmt,
+          referenceNo: terminalOverride?.referenceNo || terminalOverride?.bizOrderId || "",
+          ...(terminalOverride?.bizOrderId ? { bizOrderId: terminalOverride.bizOrderId } : {}),
           isTerminalAlreadyProcessed: _isYeahPayFinal,
         });
-        finalTotalAmount = total + totalFocAmount;
+        finalTotalAmount = resolvedAmt + totalFocAmount;
       }
     }
 
@@ -1993,7 +2163,7 @@ export default function PaymentScreen() {
       paymentMethod:
         finalPayments && finalPayments.length > 1
           ? "SPLIT"
-          : ((finalPayments && finalPayments[0]?.payMode) || method).trim(),
+          : ((finalPayments && finalPayments[0]?.payMode) || effectiveMethod).trim(),
       payments: finalPayments,
       memberId: memberOverride?.MemberId || selectedMember?.MemberId || null,
       roundOff: displayedRoundOff,
@@ -2044,7 +2214,7 @@ export default function PaymentScreen() {
               : paidNum
             ).toFixed(2),
             change: (payments && payments.length > 0 ? 0 : change).toFixed(2),
-            method: payments && payments.length > 0 ? "SPLIT" : method.trim(),
+            method: payments && payments.length > 0 ? "SPLIT" : effectiveMethod.trim(),
             payments: payments ? JSON.stringify(payments) : "[]",
             orderId: result.billNo || result.orderId || displayOrderId || "",
             tableNo: context?.tableNo ?? "",

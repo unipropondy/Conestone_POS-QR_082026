@@ -1,7 +1,15 @@
 const { getDefaultConfig } = require('expo/metro-config');
+const { FileStore } = require('metro-cache');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const config = getDefaultConfig(__dirname);
+
+const metroCacheDir = path.join(__dirname, 'node_modules/.cache/metro');
+fs.mkdirSync(metroCacheDir, { recursive: true });
+config.cacheStores = [new FileStore({ root: metroCacheDir })];
+config.maxWorkers = Math.min(8, Math.max(2, os.cpus().length - 2));
 
 // Watch the shared customer-display package for live reload during development
 config.watchFolders = [path.resolve(__dirname, '../packages/customer-display')];
@@ -38,9 +46,34 @@ config.resolver.unstable_enablePackageExports = false;
 
 config.resolver.resolverMainFields = ['react-native', 'browser', 'main'];
 
-config.resolver.blockList = [
-  ...(config.resolver.blockList || []),
-  new RegExp(path.resolve(__dirname, 'dist').replace(/[/\\]/g, '[/\\\\]') + '.*'),
+const blockPaths = [
+  path.resolve(__dirname, 'dist'),
+  path.resolve(__dirname, 'admin-panel'),
+  path.resolve(__dirname, '../backend'),
+  path.resolve(__dirname, '../ai-service'),
+  path.resolve(__dirname, '../print-bridge'),
+  path.resolve(__dirname, '../scratch'),
+  path.resolve(__dirname, '../docs'),
+  path.resolve(__dirname, '../.git'),
 ];
+
+config.resolver.blockList = [
+  ...(Array.isArray(config.resolver.blockList)
+    ? config.resolver.blockList
+    : config.resolver.blockList
+      ? [config.resolver.blockList]
+      : []),
+  ...blockPaths.map((p) => new RegExp(p.replace(/[/\\]/g, '[/\\\\]') + '.*')),
+];
+
+config.transformer = {
+  ...config.transformer,
+  getTransformOptions: async () => ({
+    transform: {
+      experimentalImportSupport: false,
+      inlineRequires: true,
+    },
+  }),
+};
 
 module.exports = config;

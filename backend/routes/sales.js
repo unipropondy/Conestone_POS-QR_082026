@@ -3305,6 +3305,7 @@ router.post("/save", async (req, res) => {
               businessUnitId: sanitizeGuid(businessUnitId),
               cashierId: validCashierGuid,
               orderId: guidOrderId,
+              tableId,
               now,
               receiptCount,
             });

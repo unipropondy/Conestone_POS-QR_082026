@@ -9,8 +9,8 @@
     "android": "cross-env NODE_OPTIONS=--max-old-space-size=4096 EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK=1 expo run:android",
     "ios": "cross-env NODE_OPTIONS=--max-old-space-size=4096 EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK=1 expo run:ios",
     "web": "cross-env NODE_OPTIONS=--max-old-space-size=4096 EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK=1 expo start --web",
-    "build:web": "cross-env NODE_OPTIONS=--max-old-space-size=4096 EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK=1 expo export --platform web",
-    "build:customer-display-web": "cross-env NODE_OPTIONS=--max-old-space-size=4096 EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK=1 expo export --platform web --output-dir ../print-bridge/customer-display-web",
+    "build:web": "cross-env NODE_OPTIONS=--max-old-space-size=4096 EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK=1 EXPO_NO_TELEMETRY=1 EXPO_NO_DOCTOR=1 expo export --platform web",
+    "build:customer-display-web": "cross-env NODE_OPTIONS=--max-old-space-size=4096 EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK=1 EXPO_NO_TELEMETRY=1 EXPO_NO_DOCTOR=1 expo export --platform web --output-dir ../print-bridge/customer-display-web",
     "postinstall": "node ./scripts/fix-jcenter.js",
     "lint": "expo lint",
     "eas-build-pre-install": "npm config set legacy-peer-deps true"

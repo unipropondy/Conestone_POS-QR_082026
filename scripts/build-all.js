@@ -16,7 +16,13 @@ try {
   execSync('npm run build:web', {
     cwd: frontendDir,
     stdio: 'inherit',
-    env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=4096' }
+    env: {
+      ...process.env,
+      NODE_OPTIONS: '--max-old-space-size=4096',
+      EXPO_NO_TELEMETRY: '1',
+      EXPO_NO_DOCTOR: '1',
+      EXPO_ROUTER_DISABLE_RN_NAVIGATION_CHECK: '1',
+    }
   });
 } catch (error) {
   console.error('Error during frontend build:', error.message);

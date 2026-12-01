@@ -503,7 +503,13 @@ export function useGlobalSocketSync() {
                 ...r,
                 status: session.status === "success" ? "Paid" : session.status === "cancelled" ? "Cancelled" : r.status,
                 terminalStatus: session.status,
-                terminalMsg: session.message
+                terminalMsg: session.message,
+                ...(session.status === "success" && (session.referenceNo || session.bizOrderId)
+                  ? {
+                      referenceNo: session.referenceNo || session.bizOrderId,
+                      bizOrderId: session.bizOrderId,
+                    }
+                  : {}),
               };
             }
             return r;
